@@ -27142,6 +27142,129 @@ function _cerrarExportPlanteles() {
   if (m) m.remove();
 }
 
+// ── v100 · Planteles de una liga en PDF (por equipo, con estadísticas clave) ──
+function _plTorneosDeLiga(ligaId) {
+  var box = _cpLoadLeagueBox(ligaId), cfg = box.cfgData || {}, out = [], vistos = {};
+  (cfg.temporadas || []).forEach(function (t) {
+    (t.torneos || []).forEach(function (tr) {
+      var k = String(t['año']) + '|' + tr.id; vistos[k] = 1;
+      out.push({ valor: k, anio: String(t['año']), id: tr.id, nombre: (tr.nombre || tr.id) + ' · ' + t['año'], equipos: (tr.equipos || []).map(function (e) { return e.nombre; }) });
+    });
+  });
+  // Torneos que aparecen en los partidos pero no en la configuración
+  (box.leagueGames || []).forEach(function (g) {
+    if (!g || !g.torneoId) return;
+    var k = String(g['año']) + '|' + g.torneoId;
+    if (!vistos[k]) { vistos[k] = 1; out.push({ valor: k, anio: String(g['año']), id: g.torneoId, nombre: 'Torneo sin nombre (' + g.torneoId + ') · ' + g['año'], equipos: [] }); }
+  });
+  var act = String(cfg.temporadaActiva) + '|' + cfg.torneoActivo;
+  return { lista: out, activo: vistos[act] ? act : (out.length ? out[out.length - 1].valor : 'all') };
+}
+
+function _plRefrescarTorneos() {
+  var ls = document.getElementById('exp-planteles-liga'), ts = document.getElementById('exp-planteles-torneo');
+  if (!ls || !ts) return;
+  var d = _plTorneosDeLiga(ls.value);
+  ts.innerHTML = d.lista.map(function (t) { return '<option value="' + escHtml(t.valor) + '"' + (t.valor === d.activo ? ' selected' : '') + '>' + escHtml(t.nombre) + (t.valor === d.activo ? ' (activo)' : '') + '</option>'; }).join('')
+    + '<option value="all">Todos los torneos de la liga</option>';
+}
+
+function _plantelesPdfDatos(ligaId, valorTorneo) {
+  var box = _cpLoadLeagueBox(ligaId), cfg = box.cfgData || {};
+  var d = _plTorneosDeLiga(ligaId);
+  var tor = d.lista.filter(function (t) { return t.valor === valorTorneo; })[0] || null;
+  var juegos = (box.leagueGames || []).filter(function (g) {
+    if (!g || g.scouting) return false;
+    if (valorTorneo === 'all' || !tor) return true;
+    return g.torneoId === tor.id && String(g['año']) === tor.anio;
+  });
+  var dors = {};
+  try { var pl = _armarPlantelesDeLiga(ligaId); Object.keys(pl).forEach(function (k) { dors[k] = {}; pl[k].jugadores.forEach(function (j) { if (j.numReal) dors[k][String(j.nombre).toUpperCase()] = j.num; }); }); } catch (e) {}
+  var pos = (box.raw && box.raw.playerPositions) || {};
+  var clubes = {};
+  var club = function (nom) {
+    var k = _claveClubTablero(nom); if (!k) return null;
+    var limpio = (typeof nombreClubLimpio === 'function') ? nombreClubLimpio(nom) : String(nom).trim();
+    if (!clubes[k]) clubes[k] = { clave: k, nombre: limpio, jug: {} };
+    else if (limpio.length > clubes[k].nombre.length) clubes[k].nombre = limpio;
+    return clubes[k];
+  };
+  juegos.forEach(function (g) {
+    [[g.teamA, g.playersA], [g.teamB, g.playersB]].forEach(function (par) {
+      var c = club(par[0]); if (!c) return;
+      (par[1] || []).forEach(function (p) {
+        var n = p && p.N && String(p.N).trim(); if (!n) return;
+        var key = n.toUpperCase();
+        var j = c.jug[key] || (c.jug[key] = { nombre: n, pj: 0, min: 0, pts: 0, reb: 0, ast: 0, val: 0 });
+        if ((+p.MIN || 0) > 0) { j.pj++; j.min += +p.MIN || 0; j.pts += +p.PTS || 0; j.reb += +p.REB || 0; j.ast += +p.AST || 0; j.val += +p.VAL || 0; }
+      });
+    });
+  });
+  // Equipos del torneo sin partidos cargados: aparecen igual, vacíos
+  if (tor) (tor.equipos || []).forEach(function (n) { club(n); });
+  var logos = cfg.teamLogos || {};
+  var logoDe = function (nombre) {
+    if (logos[nombre]) return logos[nombre];
+    var ks = Object.keys(logos);
+    for (var i = 0; i < ks.length; i++) { try { if (logos[ks[i]] && teamNameMatch(ks[i], nombre)) return logos[ks[i]]; } catch (e) {} }
+    return '';
+  };
+  var lista = Object.keys(clubes).map(function (k) {
+    var c = clubes[k];
+    var js = Object.keys(c.jug).map(function (kk) {
+      var j = c.jug[kk];
+      j.pos = pos[j.nombre] || ''; j.num = (dors[k] && dors[k][kk]) || '';
+      return j;
+    });
+    return { clave: k, nombre: c.nombre, logo: logoDe(c.nombre), jugadores: js };
+  }).sort(function (a, b) { return a.nombre.localeCompare(b.nombre, 'es'); });
+  return { liga: (_ligasDisponibles().filter(function (l) { return l.id === ligaId; })[0] || {}).nombre || 'Liga', torneo: tor ? tor.nombre : 'Todos los torneos', clubes: lista, nJuegos: juegos.length, cfg: cfg };
+}
+
+function _plantelesPdfHtml(D, conStats) {
+  var tc = function (s) { return String(s || '').toLowerCase().replace(/(^|[\s,\-.'])([a-záéíóúñü])/g, function (m, a, b) { return a + b.toUpperCase(); }).replace(/\s*,\s*/g, ', ').replace(/\s{2,}/g, ' '); };
+  var f1 = function (v) { return (Math.round(v * 10) / 10).toFixed(1); };
+  var nJug = D.clubes.reduce(function (s, c) { return s + c.jugadores.length; }, 0);
+  var bloques = D.clubes.map(function (c) {
+    var js = c.jugadores.slice().sort(function (a, b) {
+      if (conStats && b.min !== a.min) return b.min - a.min;
+      return a.nombre.localeCompare(b.nombre, 'es');
+    });
+    var filas = js.map(function (j) {
+      var pj = j.pj || 0;
+      return '<tr><td class="n">' + escHtml(j.num || '') + '</td><td class="nm">' + escHtml(tc(j.nombre)) + '</td><td class="ps">' + escHtml(j.pos || '') + '</td>'
+        + (conStats ? ('<td>' + (pj || '–') + '</td><td>' + (pj ? f1(j.min / pj) : '–') + '</td><td><b>' + (pj ? f1(j.pts / pj) : '–') + '</b></td><td>' + (pj ? f1(j.reb / pj) : '–') + '</td><td>' + (pj ? f1(j.ast / pj) : '–') + '</td><td>' + (pj ? f1(j.val / pj) : '–') + '</td>') : '')
+        + '</tr>';
+    }).join('') || '<tr><td colspan="' + (conStats ? 9 : 3) + '" class="vac">Sin jugadores cargados todavía.</td></tr>';
+    return '<section class="eq"><div class="eh">' + (c.logo ? '<img src="' + c.logo + '" alt="">' : '<span class="ph"></span>') + '<div class="et">' + escHtml(c.nombre) + '</div><div class="ec">' + c.jugadores.length + ' jugador' + (c.jugadores.length !== 1 ? 'es' : '') + '</div></div>'
+      + '<table><thead><tr><th class="n">#</th><th class="nm">Jugador</th><th class="ps">Pos.</th>' + (conStats ? '<th>PJ</th><th>MIN</th><th>PTS</th><th>REB</th><th>AST</th><th>VAL</th>' : '') + '</tr></thead><tbody>' + filas + '</tbody></table></section>';
+  }).join('');
+  return '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Planteles — ' + escHtml(D.liga) + '</title><style>'
+    + '@page{size:A4;margin:12mm}*{box-sizing:border-box}body{font-family:Segoe UI,Arial,sans-serif;color:#1a1a1a;margin:0;font-size:11px;-webkit-print-color-adjust:exact;print-color-adjust:exact}'
+    + '.top{border-bottom:3px solid #1a7f4b;padding-bottom:8px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:flex-end}.top h1{margin:0;font-size:20px;color:#1a7f4b}.top .s{font-size:11px;color:#555;margin-top:2px}.top .d{font-size:10px;color:#888;text-align:right}'
+    + '.eq{break-inside:avoid;page-break-inside:avoid;margin-bottom:14px;border:1px solid #d8e5dd;border-radius:6px;overflow:hidden}'
+    + '.eh{display:flex;align-items:center;gap:8px;background:#eef6f1;padding:6px 10px;border-bottom:1px solid #d8e5dd}.eh img{width:24px;height:24px;object-fit:contain}.eh .ph{width:24px;height:24px}.et{font-size:13px;font-weight:800;flex:1;color:#14532d}.ec{font-size:10px;color:#667}'
+    + 'table{width:100%;border-collapse:collapse}th{font-size:9px;text-transform:uppercase;color:#667;text-align:right;padding:3px 6px;border-bottom:1px solid #e3e8e5;background:#fafcfb}td{padding:2.5px 6px;text-align:right;border-bottom:1px solid #f0f3f1}'
+    + 'th.nm,td.nm,th.ps,td.ps{text-align:left}td.nm{font-weight:600}th.n,td.n{width:26px;text-align:center;color:#778}td.ps{color:#556;font-size:10px}td.vac{text-align:center;color:#999;font-style:italic;padding:10px}tr:last-child td{border-bottom:0}'
+    + '.pie{font-size:9.5px;color:#888;margin-top:6px;border-top:1px solid #eee;padding-top:6px}'
+    + '</style></head><body><div class="top"><div><h1>Planteles · ' + escHtml(D.liga) + '</h1><div class="s">' + escHtml(D.torneo) + ' · ' + D.clubes.length + ' equipos · ' + nJug + ' jugadores</div></div><div class="d">BasketPro Analytics<br>' + new Date().toLocaleDateString('es-AR') + '</div></div>'
+    + bloques
+    + '<div class="pie">' + (conStats ? 'Promedios por partido jugado (PJ). MIN: minutos · PTS: puntos · REB: rebotes · AST: asistencias · VAL: valoración. Solo cuentan los partidos cargados en la app. Ordenados por minutos.' : 'Jugadores con al menos un partido cargado en la app. El dorsal aparece solo cuando figura en los partidos cargados.') + '</div></body></html>';
+}
+
+function _plantelesPdfAbrir() {
+  var ls = document.getElementById('exp-planteles-liga'), ts = document.getElementById('exp-planteles-torneo'), st = document.getElementById('exp-planteles-stats');
+  var ligaId = ls ? ls.value : currentLeagueId();
+  var D = _plantelesPdfDatos(ligaId, ts ? ts.value : 'all');
+  var res = document.getElementById('exp-planteles-resumen');
+  if (!D.clubes.length) { if (res) res.innerHTML = '⚠️ Ese torneo todavía no tiene equipos ni jugadores cargados.'; return; }
+  var html = _plantelesPdfHtml(D, !st || st.checked);
+  if (typeof bpFemHtml === 'function') html = bpFemHtml(html);
+  _cerrarExportPlanteles();
+  document.getElementById('pdfFrame').srcdoc = html;
+  document.getElementById('pdfPreviewModal').style.display = 'flex';
+}
+
 function _descargarPlantelesDeLiga() {
   var sel = document.getElementById('exp-planteles-liga');
   var ligaId = sel ? sel.value : currentLeagueId();
@@ -27195,7 +27318,15 @@ function abrirExportPlanteles() {
     +   '<div style="font-size:16px;font-weight:800;color:var(--text);margin-bottom:4px">📋 Exportar planteles</div>'
     +   '<div style="font-size:11.5px;color:var(--text3);margin-bottom:16px;line-height:1.6">Arma un archivo con el nombre de todos los clubes y jugadores de una liga, en el mismo formato que usa el <b>Tablero PBP</b>. Sólo nombres — no lleva estadísticas.</div>'
     +   '<label style="font-size:11px;color:var(--text3);display:block;margin-bottom:5px">Liga</label>'
-    +   '<select id="exp-planteles-liga" style="width:100%;padding:9px;border:1px solid var(--border2);border-radius:8px;background:var(--bg);color:var(--text);font-size:13px;margin-bottom:14px">' + opciones + '</select>'
+    +   '<select id="exp-planteles-liga" onchange="_plRefrescarTorneos()" style="width:100%;padding:9px;border:1px solid var(--border2);border-radius:8px;background:var(--bg);color:var(--text);font-size:13px;margin-bottom:14px">' + opciones + '</select>'
+    +   '<div style="border:1px solid var(--border2);border-radius:10px;padding:12px;margin-bottom:12px;background:var(--bg)">'
+    +     '<div style="font-size:12px;font-weight:800;color:var(--text);margin-bottom:8px">📄 Listado en PDF (por equipo)</div>'
+    +     '<label style="font-size:11px;color:var(--text3);display:block;margin-bottom:5px">Torneo</label>'
+    +     '<select id="exp-planteles-torneo" style="width:100%;padding:9px;border:1px solid var(--border2);border-radius:8px;background:var(--bg2);color:var(--text);font-size:13px;margin-bottom:10px"></select>'
+    +     '<label style="display:flex;gap:7px;align-items:center;font-size:12px;color:var(--text2);margin-bottom:10px;cursor:pointer"><input type="checkbox" id="exp-planteles-stats" checked> Sumar estadísticas clave (PJ, MIN, PTS, REB, AST, VAL)</label>'
+    +     '<button class="btn btn-g" style="width:100%;padding:10px;font-weight:700" onclick="_plantelesPdfAbrir()">📄 Ver PDF de planteles</button>'
+    +   '</div>'
+    +   '<div style="font-size:10.5px;color:var(--text3);margin-bottom:6px">Para el Tablero PBP (archivo, no PDF):</div>'
     +   '<button class="btn btn-g" style="width:100%;padding:11px;font-weight:700" onclick="_descargarPlantelesDeLiga()">⬇️ Descargar planteles</button>'
     +   '<div id="exp-planteles-resumen" style="font-size:11.5px;color:var(--text2);margin-top:12px;line-height:1.6"></div>'
     +   '<div style="font-size:10px;color:var(--text3);margin-top:14px;line-height:1.6">Como los box scores no traen el número de camiseta, se numeran por orden de carga. Se corrigen solos la primera vez que jugás con ese club en el Tablero.</div>'
@@ -27203,6 +27334,7 @@ function abrirExportPlanteles() {
     + '</div></div>';
 
   document.body.insertAdjacentHTML('beforeend', html);
+  _plRefrescarTorneos();
 }
 
 function _cpLoadLeagueBox(id) {
@@ -37534,7 +37666,10 @@ window.bpGuardia = function(){
     var n1 = x.nom[0] || '', n2 = y.nom[0] || '';
     if (!n1 || !n2) return true;
     if (n1.length === 1 || n2.length === 1) return n1[0] === n2[0];
-    return n1 === n2 || n1.indexOf(n2) === 0 || n2.indexOf(n1) === 0;
+    if (n1 === n2 || n1.indexOf(n2) === 0 || n2.indexOf(n1) === 0) return true;
+    // "JAVIER" ~ "JUAN JAVIER": todos los nombres del más corto aparecen en el más largo
+    var c = x.nom.length <= y.nom.length ? [x.nom, y.nom] : [y.nom, x.nom];
+    return c[0].every(function (t) { return t.length > 1 && c[1].some(function (u) { return u === t || (t.length >= 3 && u.indexOf(t) === 0); }); });
   }
 
   // ───────────── ligas y fuentes de datos ─────────────
@@ -37817,6 +37952,14 @@ window.bpGuardia = function(){
   }
 
   // ───────────── ficha de un jugador ─────────────
+  function repartoBarra(T) {
+    var p2 = 2 * (T.TC2m || 0), p3 = 3 * (T.TC3m || 0), pl = T.TLm || 0, pt = p2 + p3 + pl;
+    if (!pt) return '<div style="font-size:12px;color:var(--text3)">Sin puntos registrados.</div>';
+    var pc = function (v) { return Math.round(v / pt * 100); };
+    return '<div style="font-size:24px;font-weight:800;color:var(--text);line-height:1.1">' + pt + ' <small style="font-size:12px;color:var(--text3);font-weight:600">puntos</small></div>' +
+      '<div class="fj-pb" style="margin:10px 0 6px"><i style="width:' + pc(p2) + '%;background:var(--green)"></i><i style="width:' + pc(p3) + '%;background:#ffb300"></i><i style="width:' + pc(pl) + '%;background:#29b6f6"></i></div>' +
+      '<div class="fj-m"><span style="color:var(--green)">■</span> Dobles ' + p2 + ' (' + pc(p2) + '%) &nbsp; <span style="color:#ffb300">■</span> Triples ' + p3 + ' (' + pc(p3) + '%) &nbsp; <span style="color:#29b6f6">■</span> Libres ' + pl + ' (' + pc(pl) + '%)</div>';
+  }
   function detalle(root, s) {
     var d = datosDe(s), todas = d.g;
     var tors = {}; todas.forEach(function (l) { if (l.tid) tors[l.tid] = (snap[s.lid] && snap[s.lid].T && snap[s.lid].T[l.tid]) ? snap[s.lid].T[l.tid].n : 'Torneo'; });
@@ -37834,37 +37977,59 @@ window.bpGuardia = function(){
         : '<div class="card"><b>' + lbl + '</b> ' + v5 + '</div>';
     };
     var pjTxt = a.pj + ' partido' + (a.pj === 1 ? '' : 's');
+    if (window.BPFjCss) { try { BPFjCss(); } catch (e) { } }
+    var foto0 = (typeof playerPhotos !== 'undefined' && s.lid === idActual() && playerPhotos[s.name]) ? playerPhotos[s.name] : (fotos[s.k] || '');
+    var hu = hue(s.name);
+    var ph = foto0 ? '<img src="' + esc(foto0) + '" alt="">' : '<div class="fj-ini" style="background:hsl(' + hu + ',50%,25%);border-color:hsl(' + hu + ',60%,40%)">' + esc(iniciales(s.name)) + '</div>';
+    var enPerfil = (s.lid === idActual() && window.BPFjTiene && BPFjTiene(s.name));
+    var sparkU = function (vals) {
+      vals = vals.filter(function (v) { return v != null && isFinite(v); });
+      if (vals.length < 2) return '<div style="height:28px"></div>';
+      var w = 100, hh = 28, p = 3, mn = Math.min.apply(null, vals), mx = Math.max.apply(null, vals), rg = (mx - mn) || 1;
+      var pts = vals.map(function (v, i) { return [p + i * (w - 2 * p) / (vals.length - 1), hh - p - (v - mn) / rg * (hh - 2 * p)]; });
+      var dd = pts.map(function (q, i) { return (i ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1); }).join(' ');
+      var lp = pts[pts.length - 1];
+      return '<svg viewBox="0 0 ' + w + ' ' + hh + '" preserveAspectRatio="none"><path d="' + dd + '" fill="none" stroke="var(--green)" stroke-width="1.8" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><circle cx="' + lp[0].toFixed(1) + '" cy="' + lp[1].toFixed(1) + '" r="2.2" fill="var(--green)"/></svg>';
+    };
+    var vTS = function (l) { var c = l.TC2i + l.TC3i + 0.44 * l.TLi; return c > 0 ? l.PTS / (2 * c) * 100 : null; };
+    var stripH = '<div class="fj-strip">' + [['Puntos', 'PTS', 0, ''], ['Rebotes', 'REB', 0, ''], ['Asistencias', 'AST', 0, ''], ['Valoración', 'VAL', 0, ''], ['TS%', 'TS', 0, '%'], ['Pérdidas', 'PER', 1, '']].map(function (t) {
+      var k = t[1], vals = L.map(function (l) { return k === 'TS' ? vTS(l) : (+l[k] || 0); });
+      var d = (u5[k] == null || a[k] == null) ? 0 : r1(u5[k] - a[k]);
+      var cls = (L.length < 4) ? 'n' : (!d ? 'n' : ((d > 0) !== !!t[2] ? '' : 'l'));
+      var txt = (L.length < 4) ? 'pocos partidos' : 'tend. ' + (d > 0 ? '+' : '') + d;
+      return '<div class="fj-t"><div class="fj-k">' + t[0] + '</div><div class="fj-v">' + (a[k] == null ? '—' : a[k]) + '<small>' + t[3] + '</small></div>' + sparkU(vals) +
+        '<span class="fj-r ' + cls + '" title="Promedio de los últimos 5 partidos menos el promedio de toda la temporada">' + txt + '</span></div>';
+    }).join('') + '</div>';
     var h = '<button class="btn btn-sm" onclick="BPSeg.volver()" style="margin-bottom:14px">← Volver al seguimiento</button>' +
-      '<div class="card" style="margin-bottom:12px"><div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px">' +
-      '<div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">' + avatar(s, 84) + '<div>' +
-      '<div style="font-size:22px;font-weight:800;color:var(--text);line-height:1.15">' + esc(corto(s.name)) + '</div>' +
-      '<div style="font-size:11px;color:var(--text3);margin:3px 0 9px">' + esc(d.team || s.team || '') + ' · ' + esc(nombreLiga(s.lid)) + '</div>' +
-      '<div style="display:flex;gap:14px;flex-wrap:wrap">' + [['Partidos', a.pj], ['MIN', a.MIN], ['PTS', a.PTS], ['REB', a.REB], ['AST', a.AST], ['VAL', a.VAL]].map(function (x) {
-        return '<div><div style="font-size:9px;color:var(--text3);text-transform:uppercase">' + x[0] + '</div><div style="font-size:18px;font-weight:800;color:' + (x[0] === 'VAL' ? 'var(--green)' : 'var(--text)') + '">' + x[1] + '</div></div>'; }).join('') +
-      '<div><div style="font-size:9px;color:var(--text3);text-transform:uppercase">Tendencia</div><div style="font-size:16px">' + flecha(t) + '</div></div></div></div></div>' +
-      '<div style="display:flex;flex-direction:column;gap:8px;align-items:flex-end">' +
-      (tids.length > 1 ? '<select onchange="BPSeg.torneo(this.value)" style="padding:6px 10px;background:var(--bg3);border:1px solid var(--border2);border-radius:8px;color:var(--text);font-size:12px"><option value="">Todos los torneos</option>' + tids.map(function (id) { return '<option value="' + esc(id) + '"' + (ST.tor === id ? ' selected' : '') + '>' + esc(tors[id]) + '</option>'; }).join('') + '</select>' : '') +
-      '<button class="btn btn-sm" onclick="BPSeg.quitar(\'' + esc(s.k) + '\',1)" style="color:var(--red);border-color:var(--red)">✕ Dejar de seguir</button></div></div></div>';
+      '<div class="card fj-hd" style="margin-bottom:12px"><div class="fj-ph">' + ph + '</div>' +
+      '<div class="fj-id"><div class="fj-big">' + esc(corto(s.name)) + '</div>' +
+      '<div class="fj-club"><span>' + esc(d.team || s.team || '') + ' · ' + esc(nombreLiga(s.lid)) + '</span></div>' +
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:9px;align-items:center">' +
+      (enPerfil ? '<button class="btn btn-sm" data-n="' + esc(s.name) + '" onclick="BPFjAbrir(this.getAttribute(\'data-n\'))" style="border-color:var(--green);color:var(--green)">Ver perfil completo →</button>' : '') +
+      (tids.length > 1 ? '<select onchange="BPSeg.torneo(this.value)" style="padding:5px 10px;background:var(--bg3);border:1px solid var(--border2);border-radius:8px;color:var(--text);font-size:12px"><option value="">Todos los torneos</option>' + tids.map(function (id) { return '<option value="' + esc(id) + '"' + (ST.tor === id ? ' selected' : '') + '>' + esc(tors[id]) + '</option>'; }).join('') + '</select>' : '') +
+      '<button class="btn btn-sm" onclick="BPSeg.quitar(\'' + esc(s.k) + '\',1)" style="color:var(--red);border-color:var(--red)">✕ Dejar de seguir</button></div></div>' +
+      '<div class="fj-kp">' + [['Partidos', a.pj], ['Min.', a.MIN], ['Puntos', a.PTS], ['Valoración', a.VAL]].map(function (k, i) { return '<div><div class="fj-k">' + k[0] + '</div><div class="fj-kv' + (i === 3 ? ' g' : '') + '">' + k[1] + '</div></div>'; }).join('') + '</div></div>';
     if (!a.pj) { root.innerHTML = h + '<div class="card" style="color:var(--text3);font-size:12px;padding:20px">Todavía no hay partidos de este jugador en los datos cargados. Cuando se carguen, aparecen acá solos.</div>'; return; }
+    h += stripH;
     var nlast = Math.min(5, L.length);
-    h += '<div class="card" style="margin-bottom:12px"><div class="card-t">🔥 Forma reciente · últimos ' + nlast + ' partido' + (nlast === 1 ? '' : 's') + ' vs. temporada</div>' +
+    h += '<div class="card" style="margin-bottom:12px"><div class="card-t">Forma reciente · últimos ' + nlast + ' partido' + (nlast === 1 ? '' : 's') + ' vs. temporada</div>' +
       (L.length < 4 ? '<div style="font-size:10.5px;color:#c9a227;margin-bottom:8px">Muestra chica: con menos de 4 partidos la comparación es poco confiable.</div>' : '') +
       '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px">' +
       tile('PTS', 'Puntos') + tile('REB', 'Rebotes') + tile('AST', 'Asistencias') + tile('VAL', 'Valoración') + tile('PER', 'Pérdidas', true) + tile('TC3pct', '% triples', false, '%') + tile('eFG', 'eFG%', false, '%') + tile('MIN', 'Minutos') + '</div></div>';
-    h += '<div class="card" style="margin-bottom:12px"><div class="card-t">📈 Evolución por partido</div><div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;align-items:center">' +
+    h += '<div class="card" style="margin-bottom:12px"><div class="card-t">Evolución por partido</div><div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;align-items:center">' +
       '<select id="seg-stat" onchange="BPSeg.stat(this.value)" style="padding:6px 10px;background:var(--bg3);border:1px solid var(--border2);border-radius:8px;color:var(--text);font-size:12px">' +
       STATS.map(function (x) { return '<option value="' + x[0] + '"' + (ST.stat === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select>' +
       '<span style="font-size:10px;color:var(--text3)">Línea punteada: promedio · naranja: media de los últimos 3 partidos</span></div><div class="ch" style="height:230px"><canvas id="seg-ch-evol"></canvas></div></div>';
     h += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-bottom:12px">' +
-      '<div class="card"><div class="card-t">🎯 De dónde anota, partido a partido</div><div class="ch" style="height:220px"><canvas id="seg-ch-pts"></canvas></div></div>' +
-      '<div class="card"><div class="card-t">⏱️ Minutos y valoración</div><div class="ch" style="height:220px"><canvas id="seg-ch-min"></canvas></div></div>' +
-      '<div class="card" style="padding:12px 14px"><div class="card-t" style="margin-bottom:6px">Reparto de puntos (total)</div>' + ((typeof _jugDona === 'function') ? _jugDona({ pg: a.pj, acum: a.tot }) : '') + '</div></div>';
+      '<div class="card"><div class="card-t">De dónde anota, partido a partido</div><div class="ch" style="height:220px"><canvas id="seg-ch-pts"></canvas></div></div>' +
+      '<div class="card"><div class="card-t">Minutos y valoración</div><div class="ch" style="height:220px"><canvas id="seg-ch-min"></canvas></div></div>' +
+      '<div class="card"><div class="card-t">De dónde salen sus puntos (total)</div>' + repartoBarra(a.tot) + '</div></div>';
     // máximos
     var mx = function (k, lbl) { var b = null; L.forEach(function (l) { if (!b || (+l[k] || 0) > (+b[k] || 0)) b = l; }); return b && (+b[k]) > 0 ? '<div style="background:var(--bg3);border-radius:8px;padding:8px 10px"><div style="font-size:9px;color:var(--text3);text-transform:uppercase">' + lbl + '</div><div style="font-size:20px;font-weight:800;color:var(--green)">' + b[k] + '</div><div style="font-size:10px;color:var(--text3)">' + esc(etiq(b)) + ' · ' + esc(rev(b)) + '</div></div>' : ''; };
-    h += '<div class="card" style="margin-bottom:12px"><div class="card-t">🏅 Mejores partidos</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px">' +
+    h += '<div class="card" style="margin-bottom:12px"><div class="card-t">Mejores partidos</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px">' +
       mx('PTS', 'Puntos') + mx('REB', 'Rebotes') + mx('AST', 'Asistencias') + mx('REC', 'Recuperos') + mx('TAP', 'Tapones') + mx('TC3m', 'Triples') + mx('VAL', 'Valoración') + '</div></div>';
     // registro
-    h += '<div class="card" style="margin-bottom:12px"><div class="card-t">📋 Registro de partidos</div><div class="tw"><table><thead><tr><th>Fecha</th><th>Rival</th><th>Res.</th><th>MIN</th><th>PTS</th><th>REB</th><th>AST</th><th>REC</th><th>PÉR</th><th>TAP</th><th>2P</th><th>3P</th><th>TL</th><th>VAL</th></tr></thead><tbody>' +
+    h += '<div class="card" style="margin-bottom:12px"><div class="card-t">Registro de partidos</div><div class="tw"><table><thead><tr><th>Fecha</th><th>Rival</th><th>Res.</th><th>MIN</th><th>PTS</th><th>REB</th><th>AST</th><th>REC</th><th>PÉR</th><th>TAP</th><th>2P</th><th>3P</th><th>TL</th><th>VAL</th></tr></thead><tbody>' +
       L.slice().reverse().map(function (l) {
         var g = l.pf > l.pc;
         return '<tr><td class="td-n">' + esc(etiq(l)) + '</td><td style="color:var(--text2)">' + esc(l.r) + '</td><td style="color:' + (g ? 'var(--green)' : l.pf < l.pc ? 'var(--red)' : 'var(--text3)') + ';font-weight:700;white-space:nowrap">' + (g ? 'G' : l.pf < l.pc ? 'P' : '-') + ' ' + l.pf + '-' + l.pc + '</td>' +
@@ -37872,7 +38037,7 @@ window.bpGuardia = function(){
           '<td>' + l.TC2m + '/' + l.TC2i + '</td><td>' + l.TC3m + '/' + l.TC3i + '</td><td>' + l.TLm + '/' + l.TLi + '</td>' +
           '<td style="font-weight:700;color:' + (l.VAL >= 15 ? 'var(--green)' : l.VAL <= -5 ? 'var(--red)' : 'var(--text)') + '">' + l.VAL + '</td></tr>';
       }).join('') + '</tbody></table></div></div>';
-    h += '<div class="card"><div class="card-t">📝 Mis notas sobre ' + esc(corto(s.name)) + '</div><textarea id="seg-nota" placeholder="Anotá lo que veas: virtudes, cómo defenderlo, si te interesa para el plantel… (queda guardado en este dispositivo)" style="width:100%;min-height:80px;background:var(--bg3);border:1px solid var(--border2);border-radius:8px;color:var(--text);padding:8px;font-size:12px;font-family:inherit;resize:vertical" onchange="BPSeg.nota(this.value)">' + esc(s.nota || '') + '</textarea></div>';
+    h += '<div class="card"><div class="card-t">Mis notas sobre ' + esc(corto(s.name)) + '</div><textarea id="seg-nota" placeholder="Anotá lo que veas: virtudes, cómo defenderlo, si te interesa para el plantel… (queda guardado en este dispositivo)" style="width:100%;min-height:80px;background:var(--bg3);border:1px solid var(--border2);border-radius:8px;color:var(--text);padding:8px;font-size:12px;font-family:inherit;resize:vertical" onchange="BPSeg.nota(this.value)">' + esc(s.nota || '') + '</textarea></div>';
     root.innerHTML = h;
     requestAnimationFrame(function () { requestAnimationFrame(function () { graficos(s, L, a, etiq, rev); }); });
   }
@@ -37892,7 +38057,7 @@ window.bpGuardia = function(){
       { label: 'Promedio', data: L.map(function () { return prom; }), borderColor: '#ffffff66', borderWidth: 1.5, borderDash: [4, 4], pointRadius: 0, fill: false },
       { label: 'Media 3 partidos', data: mm, borderColor: '#ff9800', borderWidth: 2, pointRadius: 0, fill: false, spanGaps: true, tension: 0.3 }] },
       options: Object.assign({}, base, { plugins: { legend: { position: 'bottom', labels: { color: (typeof tickColor === 'function' ? tickColor() : '#888'), font: { size: 9 }, boxWidth: 8 } }, tooltip: tip } }) });
-    var col = ['#2c5f5a', '#d69e2e', '#7b2d3b'];
+    var col = [verde, '#ffb300', '#29b6f6'];
     dc('seg-ch-pts');
     var oB = Object.assign({}, base, { plugins: { legend: { position: 'bottom', labels: { color: (typeof tickColor === 'function' ? tickColor() : '#888'), font: { size: 9 }, boxWidth: 8 } }, tooltip: tip } });
     oB.scales = JSON.parse(JSON.stringify(base.scales || {})); if (oB.scales.x) oB.scales.x.stacked = true; if (oB.scales.y) oB.scales.y.stacked = true;
@@ -37951,6 +38116,13 @@ window.bpGuardia = function(){
       return true;
     },
     sigue: function (name, lid) { lid = lid || idActual(); return lista.some(function (s) { return s.lid === lid && mismoJug(s.name, name); }); },
+    abrirJug: function (name, lid) {
+      lid = lid || idActual();
+      var s = lista.filter(function (x) { return x.lid === lid && mismoJug(x.name, name); })[0]; if (!s) return;
+      ST.vista = 'det'; ST.k = s.k; ST.tor = '';
+      if (typeof sw === 'function') sw('seg');
+      render(); window.scrollTo && window.scrollTo(0, 0);
+    },
     abrirSeccion: function () { if (typeof sw === 'function') sw('seg'); },
     limpiarDatos: function () { snap = {}; fotos = {}; try { localStorage.removeItem(K_SNAP); localStorage.removeItem(K_FOTOS); } catch (e) { } },
     _estado: function () { return { lista: lista, snap: snap, ST: ST }; }
@@ -40053,10 +40225,11 @@ window.bpGuardia = function(){
       '@media (max-width:860px){#bp-fj .fj-two,#bp-fj .fj-cols,#bp-fj .fj-cols2{grid-template-columns:1fr}#bp-fj .fj-kp{margin-left:0}}',
       '@media (max-width:860px){#bp-fj .fj-strip{grid-template-columns:repeat(3,1fr)}#bp-fj .fj-scs{grid-template-columns:1fr}#bp-fj .fj-tiro{grid-template-columns:repeat(3,1fr)}}',
       '@media (max-width:420px){#bp-fj .fj-strip{grid-template-columns:repeat(2,1fr)}}'
-    ].join('').replace(/#bp-fj /g, ':is(#bp-fj,#bp-fj-vid) ');
+    ].join('').replace(/#bp-fj /g, ':is(#bp-fj,#bp-fj-vid,#seg-root) ');
     document.head.appendChild(s);
   }
 
+  window.BPFjCss = css;
   function spark(vals) {
     vals = vals.filter(function (v) { return v != null && isFinite(v); });
     if (vals.length < 2) return '';
@@ -40334,10 +40507,11 @@ window.bpGuardia = function(){
     var dors = ''; try { dors = (typeof _dorsalDeJugador === 'function') ? (_dorsalDeJugador(me.name) || '') : ''; } catch (e) { dors = ''; }
     var esc0 = ''; try { esc0 = (typeof _escudoDeEquipo === 'function') ? (_escudoDeEquipo(me.team) || '') : ''; } catch (e) { esc0 = ''; }
     var rkV = rankDe(pool, me, function (q) { return q.prom.VAL; }), rkP = rankDe(pool, me, function (q) { return q.prom.PTS; });
+    var accSeg = ''; try { if (window.BPSeg) { var sg = BPSeg.sigue(me.name); accSeg = '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:9px"><button class="btn btn-sm" data-n="' + esc(me.name) + '" onclick="BPFjSeg(this.getAttribute(\'data-n\'))"' + (sg ? ' style="border-color:var(--green);color:var(--green)"' : '') + '>' + (sg ? '★ Ver su seguimiento →' : '☆ Seguir') + '</button></div>'; } } catch (e) { accSeg = ''; }
     var hd = '<div class="card fj-hd"><div class="fj-ph">' + (foto ? '<img src="' + foto + '" alt="">' : '<div class="fj-ini" style="background:hsl(' + hue + ',50%,25%);border-color:hsl(' + hue + ',60%,40%)">' + esc(ini) + '</div>')
       + '<button class="fj-cam" title="Cambiar foto" onclick="perfUploadPhoto(this.getAttribute(\'data-n\'))" data-n="' + esc(me.name) + '">📷</button></div>'
       + '<div class="fj-id">' + (dors ? '<div class="fj-dor">DORSAL ' + esc(dors) + '</div>' : '') + '<div class="fj-big">' + esc(nom(me)) + '</div>'
-      + '<div class="fj-club">' + (esc0 ? '<img src="' + esc0 + '" alt="">' : '') + '<span>' + esc(me.team) + (posTxt ? ' · ' + esc(posTxt) : '') + '</span></div></div>'
+      + '<div class="fj-club">' + (esc0 ? '<img src="' + esc0 + '" alt="">' : '') + '<span>' + esc(me.team) + (posTxt ? ' · ' + esc(posTxt) : '') + '</span></div>' + accSeg + '</div>'
       + '<div class="fj-kp">' + [['Partidos', me.pg], ['Min.', f1(pr.MIN || 0)], ['Puntos', f1(pr.PTS || 0)], ['Valoración', f1(pr.VAL || 0)]].map(function (k, i) { return '<div><div class="fj-k">' + k[0] + '</div><div class="fj-kv' + (i === 3 ? ' g' : '') + '">' + k[1] + '</div></div>'; }).join('') + '</div>' + narrativa(me, pool, ser, posTxt) + '</div>';
 
     // 2) Seis cuadros con evolución y puesto
@@ -40349,6 +40523,19 @@ window.bpGuardia = function(){
         + '<span class="fj-r ' + cls + '" title="Puesto entre los jugadores de la liga con al menos ' + MIN_TOT + ' minutos jugados">' + (rk ? rk.pos + '.º de ' + rk.de : 'sin puesto') + '</span></div>';
     }).join('');
     var resumen = '<div class="fj-strip">' + tilesH + '</div>';
+    var formaH = '';
+    if (ser.length && typeof _jugTile === 'function') {
+      var l5 = ser.slice(-5), nl5 = l5.length, r1x = function (x) { return Math.round(x * 10) / 10; };
+      var av5 = function (arr, k) { var v = arr.map(function (g) { return g[k]; }).filter(function (x) { return x != null && isFinite(x); }); return v.length ? v.reduce(function (a, b) { return a + b; }, 0) / v.length : null; };
+      formaH = '<div class="card"><div class="card-t">Forma reciente · últimos ' + nl5 + ' partido' + (nl5 === 1 ? '' : 's') + ' vs. temporada</div>'
+        + (ser.length < 4 ? '<div class="fj-note" style="color:#c9a227;margin:0 0 8px">Muestra chica: con menos de 4 partidos la comparación es poco confiable.</div>' : '')
+        + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px">'
+        + [['PTS', 'Puntos', 0, ''], ['REB', 'Rebotes', 0, ''], ['AST', 'Asistencias', 0, ''], ['VAL', 'Valoración', 0, ''], ['PER', 'Pérdidas', 1, ''], ['TS', 'TS%', 0, '%']].map(function (t) {
+          var v5 = av5(l5, t[0]), vt = av5(ser, t[0]), d = (v5 == null || vt == null) ? 0 : r1x(v5 - vt);
+          var c = !d ? 'var(--text)' : ((d > 0) !== !!t[2] ? 'var(--green)' : 'var(--red)');
+          return _jugTile(t[0], t[1], v5 == null ? '—' : r1x(v5) + t[3], vt == null ? null : 'Temp. ' + r1x(vt) + t[3] + (d ? ' (' + (d > 0 ? '+' : '') + d + ')' : ''), c);
+        }).join('') + '</div></div>';
+    }
 
     // 3) Lectura (FODA) + mapa de tiro
     var fd = foda(me, L, pool), fl = { F: 'Fortalezas', D: 'Debilidades', O: 'Oportunidades', A: 'Amenazas' };
@@ -40410,7 +40597,7 @@ window.bpGuardia = function(){
       }).join('') + '</tbody></table>' : '<div class="fj-m">Sin partidos con detalle.</div>';
     var detalle = '<div class="card"><div class="card-t">Partido a partido</div><div style="overflow-x:auto">' + parts + '</div></div><div class="card"><div class="card-t">Todas las estadísticas</div><div style="overflow-x:auto">' + tabla + '</div><div class="fj-note">* Estimaciones propias, no son oficiales.</div></div>';
 
-    host.innerHTML = barra + hd + resumen + lectura + tiroCard + ident + evo + detalle;
+    host.innerHTML = barra + hd + resumen + formaH + lectura + tiroCard + ident + evo + detalle;
     enlazar();
     Array.prototype.forEach.call(host.querySelectorAll('.fj-chip[data-c]'), function (b) { b.addEventListener('click', function () { S.comp = b.getAttribute('data-c'); pintar(); }); });
     var es = $('fj-evo-s'); if (es) es.addEventListener('change', function () { S.evo = this.value; var e = $('fj-evo'); if (e) e.innerHTML = evoSvg(ser, S.evo); });
@@ -40496,6 +40683,23 @@ window.bpGuardia = function(){
   var orig = window.rJug;
   if (typeof orig === 'function') window.rJug = function () { var r = orig.apply(this, arguments); render(); return r; };
   window.rFichaJugador = render;
+  var hallar = function (n) {
+    var L = lista(), ex = L.filter(function (p) { return p.name === n; })[0]; if (ex) return ex;
+    var c = function (x) { var q = String(x).toUpperCase().split(','); return (q[0] || '').trim() + '|' + ((q[1] || '').trim()[0] || ''); };
+    return L.filter(function (p) { return c(p.name) === c(n); })[0];
+  };
+  window.BPFjTiene = function (n) { try { return !!hallar(n); } catch (e) { return false; } };
+  window.BPFjAbrir = function (n) {
+    var p = hallar(n); if (!p) return;
+    S.team = p.team; S.key = key(p);
+    if (typeof sw === 'function') sw('jug');
+    render();
+    setTimeout(function () { var h = $('bp-fj'); if (h) h.scrollIntoView({ block: 'start' }); }, 80);
+  };
+  window.BPFjSeg = function (n) {
+    if (!window.BPSeg) return;
+    if (BPSeg.sigue(n)) BPSeg.abrirJug(n); else { BPSeg.toggle(n); try { pintar(); } catch (e) { } }
+  };
 })();
 </script>
 <style id="bp-v94">
