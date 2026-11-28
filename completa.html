@@ -10100,27 +10100,37 @@ function rJug() {
     if (_sj !== null) filtered = filtered.filter(p => _sj.has(p.name));
   }
   if(!filtered.length){document.getElementById('jWrap').innerHTML='<p style="color:#666;padding:12px">Sin jugadores para este filtro.</p>';return;}
-  filtered.sort((a,b)=>{
+  const _dorsN = p => { try { const d = (window.BPFotos && BPFotos.dorsal) ? BPFotos.dorsal(p.name, (typeof esVistaGlobal === 'function' && esVistaGlobal()) ? '' : activeTeamName()) : null; const n = parseInt(d, 10); return isFinite(n) ? n : null; } catch (e) { return null; } };
+  if (jSortCol === 'dors') {
+    filtered.forEach(p => { p._dn = _dorsN(p); });
+    filtered.sort((a,b)=>{
+      if (a._dn == null && b._dn == null) return sn(a.name).localeCompare(sn(b.name));
+      if (a._dn == null) return 1; if (b._dn == null) return -1;   // sin camiseta, siempre al final
+      return (a._dn - b._dn) * jSortDir;
+    });
+  } else if (jSortCol === 'name') {
+    filtered.sort((a,b)=> sn(a.name).localeCompare(sn(b.name)) * jSortDir);
+  } else filtered.sort((a,b)=>{
     const da=jMode==='acum'?a.acum:a.prom, db=jMode==='acum'?b.acum:b.prom;
     return ((da[jSortCol]||0)>(db[jSortCol]||0)?1:-1)*jSortDir;
   });
   document.getElementById('jInfo').textContent=`${filtered.length} jugadores · ${sg().length} fechas`;
   const C={
     prom:{
-      cols:['name','PG','MIN','PTS','REB','REB_O','REB_D','AST','REC','PER','TAP','TC2pct','TC3pct','TLpct','VAL','PM'],
-      lbl:{name:'Jugador',PG:'PJ',MIN:'MIN',PTS:'PTS',REB:'REB',REB_O:'RO',REB_D:'RD',AST:'AST',REC:'REC',PER:'PER',TAP:'TAP',
+      cols:['dors','name','PG','MIN','PTS','REB','REB_O','REB_D','AST','REC','PER','TAP','TC2pct','TC3pct','TLpct','VAL','PM'],
+      lbl:{dors:'Nº',name:'Jugador',PG:'PJ',MIN:'MIN',PTS:'PTS',REB:'REB',REB_O:'RO',REB_D:'RD',AST:'AST',REC:'REC',PER:'PER',TAP:'TAP',
            TC2pct:'%2P',TC3pct:'%3P',TLpct:'%TL',
            VAL:'VAL',PM:'+/-'}
     },
     acum:{
-      cols:['name','PG','MIN','PTS','REB','REB_O','REB_D','AST','REC','PER','TAP','TC2m','TC2i','TC3m','TC3i','TLm','TLi','FC','FR','VAL'],
-      lbl:{name:'Jugador',PG:'PJ',MIN:'MIN',PTS:'PTS',REB:'REB',REB_O:'RO',REB_D:'RD',AST:'AST',REC:'REC',PER:'PER',TAP:'TAP',
+      cols:['dors','name','PG','MIN','PTS','REB','REB_O','REB_D','AST','REC','PER','TAP','TC2m','TC2i','TC3m','TC3i','TLm','TLi','FC','FR','VAL'],
+      lbl:{dors:'Nº',name:'Jugador',PG:'PJ',MIN:'MIN',PTS:'PTS',REB:'REB',REB_O:'RO',REB_D:'RD',AST:'AST',REC:'REC',PER:'PER',TAP:'TAP',
            TC2m:'2Pm',TC2i:'2Pi',TC3m:'3Pm',TC3i:'3Pi',TLm:'TLm',TLi:'TLi',
            FC:'FC',FR:'FR',VAL:'VAL'}
     },
     avz:{
-      cols:['name','PG','MIN','eFG','TS','usg','ast','tovPct','orebPct','drebPct','tpar','ftr','perAdv','bpm'],
-      lbl:{name:'Jugador',PG:'PJ',MIN:'MIN',eFG:'eFG%',TS:'TS%',usg:'USG%',ast:'AST%',
+      cols:['dors','name','PG','MIN','eFG','TS','usg','ast','tovPct','orebPct','drebPct','tpar','ftr','perAdv','bpm'],
+      lbl:{dors:'Nº',name:'Jugador',PG:'PJ',MIN:'MIN',eFG:'eFG%',TS:'TS%',usg:'USG%',ast:'AST%',
            tovPct:'TOV%',orebPct:'OREB/40',drebPct:'DREB/40',tpar:'3PAr',ftr:'FTr',perAdv:'PER*',bpm:'BPM*'}
     }
   };
@@ -10130,7 +10140,9 @@ function rJug() {
   filtered.forEach(p=>{
     const d=jMode==='acum'?p.acum:p.prom;
     h+='<tr>'+cols.map(c=>{
-      if(c==='name'){const {pos1,pos2}=getPlayerPosition(p.name);const posLabel=pos1?(POS_SHORT[pos1]||pos1)+(pos2?'/'+POS_SHORT[pos2]:''):'';return `<td class="td-n"><span onclick="openPerfDetail(this.getAttribute('data-pname'))" data-pname="${p.name}" style="cursor:pointer;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:2px" title="Ver perfil">${_bpDorsalTxt(p.name)}${sn(p.name)}</span>${posLabel?`<span style="font-size:9px;padding:1px 5px;border-radius:10px;margin-left:4px;background:var(--green)22;color:var(--green)">${posLabel}</span>`:''}</td>`;}
+      if(c==='dors'){const n=_dorsN(p);return `<td style="color:var(--green);font-weight:800;text-align:center">${n==null?'<span style="color:var(--text3);font-weight:400">–</span>':n}</td>`;}
+      if(jMode==='prom'&&(c==='TC2pct'||c==='TC3pct'||c==='TLpct')){const b=c==='TC2pct'?['TC2m','TC2i']:c==='TC3pct'?['TC3m','TC3i']:['TLm','TLi'];const m=d[b[0]],i=d[b[1]];return `<td style="color:var(--text2)">${d[c]!==undefined?d[c]:'-'}${(m!=null&&i!=null)?`<div style="font-size:9.5px;color:var(--text3);white-space:nowrap" title="Convertidos / intentados por partido">${(+m||0).toFixed(1)}/${(+i||0).toFixed(1)}</div>`:''}</td>`;}
+      if(c==='name'){const {pos1,pos2}=getPlayerPosition(p.name);const posLabel=pos1?(POS_SHORT[pos1]||pos1)+(pos2?'/'+POS_SHORT[pos2]:''):'';return `<td class="td-n"><span onclick="openPerfDetail(this.getAttribute('data-pname'))" data-pname="${p.name}" style="cursor:pointer;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:2px" title="Ver perfil">${sn(p.name)}</span>${posLabel?`<span style="font-size:9px;padding:1px 5px;border-radius:10px;margin-left:4px;background:var(--green)22;color:var(--green)">${posLabel}</span>`:''}</td>`;}
       if(c==='PM'){const v=p.prom.PM;return `<td style="color:${v>0?'var(--green)':v<0?'var(--red)':'#666'}">${v>0?'+'+v:v}</td>`;}
       if(c==='bpm'){if(d.bpm===null||d.bpm===undefined)return '<td style="color:var(--text3)" title="Muestra insuficiente (menos de 40 min)">—</td>';const v=d.bpm||0;return `<td style="font-weight:700;color:${v>2?'var(--green)':v<-2?'var(--red)':'var(--text3)'}">${v>0?'+'+v:v}</td>`;}
       if(c==='perAdv'){if(d.perAdv===null||d.perAdv===undefined)return '<td style="color:var(--text3)" title="Muestra insuficiente (menos de 40 min)">—</td>';const v=d.perAdv||0;return `<td style="color:${v>15?'var(--green)':v<8?'var(--red)':'var(--text3)'}">${v}</td>`;}
@@ -10144,9 +10156,9 @@ function rJug() {
       return `<td style="color:var(--text2)">${d[c]!==undefined?d[c]:'-'}</td>`;
     }).join('')+'</tr>';
   });
-  document.getElementById('jWrap').innerHTML=h+'</tbody></table>';
+  document.getElementById('jWrap').innerHTML=h+'</tbody></table>'+(jMode==='prom'?'<div style="font-size:10.5px;color:var(--text3);padding:8px 4px 0">En %2P, %3P y %TL, debajo del porcentaje figura cuántos tira y cuántos mete por partido (convertidos/intentados).</div>':'');
 }
-function jSort(c){if(jSortCol===c)jSortDir*=-1;else{jSortCol=c;jSortDir=-1;}rJug();}
+function jSort(c){if(jSortCol===c)jSortDir*=-1;else{jSortCol=c;jSortDir=(c==='dors'||c==='name')?1:-1;}rJug();}
 
 // Legend for advanced stats
 function rAvzLegend() {
@@ -36783,7 +36795,9 @@ window.bpGuardia = function(){
         quad: { tr: 'Rápido y ganador', tl: 'Lento y ganador', br: 'Rápido y perdedor', bl: 'Lento y perdedor' }, w: 620, h: 360 }); } },
     { id: 'tiro', t: 'Tiro y pérdidas', n: 'Tira bien y cuida la pelota: arriba a la derecha.',
       f: function (r, e) { return sc(r, e, { x: { k: 'eFG', label: 'eFG% (tiro) →', fmt: function (v) { return r0(v) + '%'; } }, y: { k: 'TOV', label: '← TOV% (menos = mejor)', fmt: function (v) { return r0(v) + '%'; }, inv: true },
-        quad: { tr: 'Tira bien, cuida', tl: 'Cuida, tira mal', br: 'Tira bien, pierde', bl: 'Tira mal, pierde' }, w: 620, h: 360 }); } }
+        quad: { tr: 'Tira bien, cuida', tl: 'Cuida, tira mal', br: 'Tira bien, pierde', bl: 'Tira mal, pierde' }, w: 620, h: 360 }); } },
+    { id: 'clutch', t: 'Clutch', n: 'Qué pasa en los últimos 2 minutos del partido. Usa solo los partidos con play-by-play cargado.',
+      f: function (r, e) { return clutchVista(e); } }
   ];
 
   // ── Dispersión propia para las tarjetas (celular primero): tamaño real, escudos, sin tapados, tocá un equipo ──
@@ -36803,7 +36817,7 @@ window.bpGuardia = function(){
   function ab3(n) { return String(n || '?').replace(/[^A-Za-zÁÉÍÓÚÑáéíóúñ0-9]/g, '').toUpperCase().slice(0, 3) || '?'; }
   function dispersion(rows, eq, cfg) {
     var W = ancho(), movil = W < 480, H = movil ? Math.round(W * 1.02) : 400;
-    var pL = movil ? 46 : 56, pR = 12, pT = 22, pB = 44, R = movil ? 15 : 14;
+    var pL = movil ? 46 : 56, pR = 12, pT = 22, pB = 44, R = cfg.R || (movil ? 15 : 14);
     var pts = rows.map(function (r) { return { r: r, x: Number(r[cfg.x.k]), y: Number(r[cfg.y.k]) }; }).filter(function (p) { return isFinite(p.x) && isFinite(p.y); });
     if (pts.length < 3) return '';
     var rng = function (a, f) { var mn = Math.min.apply(null, a), mx = Math.max.apply(null, a), pad = (mx - mn || 1) * f; return [mn - pad, mx + pad]; };
@@ -36841,24 +36855,88 @@ window.bpGuardia = function(){
     var orden = ps.map(function (z, i) { return i; }).sort(function (a, b) {
       var A = ps[a].p.r.name, B = ps[b].p.r.name, ra = (A === SEL ? 2 : 0) + (esNuestro(A, eq) ? 1 : 0), rb = (B === SEL ? 2 : 0) + (esNuestro(B, eq) ? 1 : 0); return ra - rb; });
     orden.forEach(function (i) {
-      var z = ps[i], n = z.p.r.name, nos = esNuestro(n, eq), sel = n === SEL, rr = nos || sel ? R + 3 : R, lg = logoDe(n), poca = (z.p.r.games || 0) < Math.max(3, maxG * 0.5);
+      var z = ps[i], n = z.p.r.name, nos = z.p.r.propio !== undefined ? z.p.r.propio : esNuestro(n, eq), sel = n === SEL, rr = nos || sel ? R + 3 : R, lg = z.p.r.img !== undefined ? z.p.r.img : logoDe(n), poca = z.p.r.poca !== undefined ? z.p.r.poca : (z.p.r.games || 0) < Math.max(3, maxG * 0.5);
       var col = sel ? '#3ddc84' : (nos ? '#b08df0' : 'var(--border2)');
       o += '<g onclick="bpLigaPunto(' + i + ')" style="cursor:pointer"' + (poca ? ' opacity=".55"' : '') + '>' +
         '<circle cx="' + z.x.toFixed(1) + '" cy="' + z.y.toFixed(1) + '" r="' + (rr + 2) + '" fill="transparent"/>' +
         '<circle cx="' + z.x.toFixed(1) + '" cy="' + z.y.toFixed(1) + '" r="' + rr + '" style="fill:var(--bg2,#fff);stroke:' + col + '" stroke-width="' + (nos || sel ? 2.4 : 1) + '"' + (poca ? ' stroke-dasharray="3,2"' : '') + '/>' +
-        (lg ? '<image href="' + esc(lg) + '" x="' + (z.x - rr + 2).toFixed(1) + '" y="' + (z.y - rr + 2).toFixed(1) + '" width="' + (rr * 2 - 4) + '" height="' + (rr * 2 - 4) + '" preserveAspectRatio="xMidYMid meet" clip-path="url(#bpvz)"/>'
-            : '<text x="' + z.x.toFixed(1) + '" y="' + (z.y + 3).toFixed(1) + '" font-size="8.5" font-weight="800" text-anchor="middle" ' + tx + '>' + esc(ab3(n)) + '</text>') + '</g>';
+        (lg ? '<image href="' + esc(lg) + '" x="' + (z.x - rr + 2).toFixed(1) + '" y="' + (z.y - rr + 2).toFixed(1) + '" width="' + (rr * 2 - 4) + '" height="' + (rr * 2 - 4) + '" preserveAspectRatio="' + (z.p.r.img !== undefined ? 'xMidYMin slice' : 'xMidYMid meet') + '" clip-path="url(#bpvz)"/>'
+            : '<text x="' + z.x.toFixed(1) + '" y="' + (z.y + 3).toFixed(1) + '" font-size="8.5" font-weight="800" text-anchor="middle" ' + tx + '>' + esc(z.p.r.ini || ab3(n)) + '</text>') + '</g>';
     });
     var cap;
     var r = SEL ? (rows.filter(function (x) { return x.name === SEL; })[0]) : null;
-    if (r) {
+    if (r && r.cap) { cap = r.cap; }
+    else if (r) {
       var poc = (r.games || 0) < Math.max(3, maxG * 0.5);
       cap = '<b style="color:var(--text)">' + esc(r.name) + '</b> · ' + esc(cfg.x.s) + ' <b style="color:var(--text)">' + cfg.x.v(r[cfg.x.k]) + '</b> · ' + esc(cfg.y.s) + ' <b style="color:var(--text)">' + cfg.y.v(r[cfg.y.k]) + '</b> · ' + (r.games || 0) + ' PJ' +
         (poc ? ' <span style="color:#e0a341">· pocos partidos: el dato puede engañar</span>' : '');
-    } else cap = 'Tocá un escudo para ver los números. Línea punteada = promedio de la liga.' + (rows.some(function (x) { return (x.games || 0) < Math.max(3, maxG * 0.5); }) ? ' Escudo atenuado = pocos partidos.' : '');
+    } else cap = 'Tocá ' + (cfg.tocar || 'un escudo') + ' para ver los números. Línea punteada = promedio de la liga.' + (rows.some(function (x) { return (x.games || 0) < Math.max(3, maxG * 0.5); }) ? (cfg.tenue || ' Escudo atenuado = pocos partidos.') : '');
     return '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" style="max-width:' + W + 'px;display:block;margin:0 auto" xmlns="http://www.w3.org/2000/svg" font-family="sans-serif">' + defs + o + '</svg>' +
       '<div style="font-size:11.5px;color:var(--text3);margin-top:8px;min-height:32px;line-height:1.5">' + cap + '</div>';
   }
+  // ── Clutch: clubes (escudos) y jugadores (caras) ──
+  var CL = { vista: 'eq', quien: 'propio', parejo: false }, _blob = {}, IDXPH = null, IDXN = -1;
+  function blobUrl(d) {
+    var k = d.length + d.slice(-24); if (_blob[k] !== undefined) return _blob[k];
+    var u = d;
+    try { var m = /^data:([^;,]+);base64,(.*)$/.exec(d); if (m && window.URL && URL.createObjectURL) { var bin = atob(m[2]), a = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); u = URL.createObjectURL(new Blob([a], { type: m[1] })); } } catch (e) { u = d; }
+    _blob[k] = u; return u;
+  }
+  var IDXEX = null;
+  function fotoJ(n, propio) {
+    try {
+      if (typeof playerPhotos === 'undefined' || !playerPhotos) return '';
+      var ks = Object.keys(playerPhotos);
+      if (!IDXPH || IDXN !== ks.length) { IDXPH = {}; IDXEX = {}; ks.forEach(function (k) { if (typeof playerPhotos[k] === 'string') { IDXPH[canonKey(k)] = playerPhotos[k]; IDXEX[_normNom(k)] = playerPhotos[k]; } }); IDXN = ks.length; }
+      var d = IDXEX[_normNom(n)] || (propio ? IDXPH[canonKey(n)] : '');   // nombre completo igual, o (solo de mi equipo) apellido + inicial
+      return d ? blobUrl(d) : '';
+    } catch (e) { return ''; }
+  }
+  function iniJ(n) { return String(n).split(',').map(function (x) { return x.trim()[0]; }).filter(Boolean).slice(0, 2).join('').toUpperCase(); }
+  var thC = 'padding:5px 6px;font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:.4px;text-align:right;border-bottom:1px solid var(--border);white-space:nowrap';
+  var tdC = 'padding:5px 6px;text-align:right;border-bottom:1px solid var(--border);font-variant-numeric:tabular-nums;white-space:nowrap;font-size:12px';
+  function clutchVista(eq) {
+    var B = window.BPClutch;
+    if (!B || typeof pbpStore === 'undefined') return '<div style="color:var(--text3);font-size:12px;padding:24px 0;text-align:center">El clutch necesita partidos con play-by-play cargado.</div>';
+    var D = B.datos(CL.parejo);
+    if (!D.nPbp) return '<div style="color:var(--text3);font-size:12px;padding:24px 0;text-align:center">Todavía no hay partidos con play-by-play cargado.</div>';
+    var tengo = !!D.propio;
+    if (!tengo) CL.quien = 'todos';
+    var btn = function (on, t, js) { return '<button onclick="' + js + '" style="padding:5px 14px;border-radius:14px;font-size:11.5px;cursor:pointer;border:1px solid ' + (on ? 'var(--green)' : 'var(--border2)') + ';background:' + (on ? 'rgba(61,220,132,.16)' : 'transparent') + ';color:' + (on ? 'var(--green)' : 'var(--text2)') + ';font-weight:' + (on ? 700 : 500) + '">' + t + '</button>'; };
+    var ctrl = '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px">' + btn(CL.vista === 'eq', 'Equipos', "bpLigaCl('vista','eq')") + btn(CL.vista === 'jug', 'Jugadores', "bpLigaCl('vista','jug')") +
+      (CL.vista === 'jug' && tengo ? '<select onchange="bpLigaCl(\'quien\',this.value)" style="background:var(--bg3);color:var(--text);border:1px solid var(--border2);border-radius:8px;padding:5px 9px;font-size:12px"><option value="propio"' + (CL.quien === 'propio' ? ' selected' : '') + '>De mi equipo</option><option value="todos"' + (CL.quien === 'todos' ? ' selected' : '') + '>Todos (incluye rivales)</option></select>' : '') +
+      '<label style="display:flex;align-items:center;gap:5px;font-size:11.5px;color:var(--text2);cursor:pointer;margin-left:4px"><input type="checkbox" onchange="bpLigaCl(\'parejo\',this.checked)"' + (CL.parejo ? ' checked' : '') + '> Solo partidos parejos (5 puntos o menos al entrar)</label></div>';
+    var cuerpo = '';
+    if (CL.vista === 'eq') {
+      var rows = D.eq.map(function (t) { return { name: t.name, games: t.games, poca: t.games < 2, cPF: t.pf / t.games, cPC: t.pc / t.games, t: t }; });
+      if (rows.length < 3) cuerpo = '<div style="color:var(--text3);font-size:12px;padding:24px 0;text-align:center">Hay muy pocos equipos con partidos en clutch para comparar.</div>';
+      else {
+        cuerpo = dispersion(rows, eq, { x: { k: 'cPF', label: 'Puntos que anota en clutch (por partido) →', fmt: p1, s: 'Anota', v: p1 }, y: { k: 'cPC', label: '← Puntos que recibe en clutch (menos = mejor)', fmt: p1, s: 'Recibe', v: p1, inv: true },
+          quad: { tr: 'Manda en el final', tl: 'Cierra bien atrás', br: 'Anota, pero recibe', bl: 'Sufre el final' } });
+        cuerpo += '<div style="overflow-x:auto;margin-top:10px"><table style="width:100%;border-collapse:collapse"><thead><tr><th style="' + thC + ';text-align:left">Equipo</th><th style="' + thC + '">PJ</th><th style="' + thC + '">Anota</th><th style="' + thC + '">Recibe</th><th style="' + thC + '">Neto</th><th style="' + thC + '">Ganó / perdió</th></tr></thead><tbody>' +
+          rows.map(function (r) { var t = r.t, lg = logoDe(t.name), net = (t.pf - t.pc) / t.games, nos = esNuestro(t.name, eq);
+            return '<tr' + (nos ? ' style="background:rgba(176,141,240,.14)"' : '') + '><td style="' + tdC + ';text-align:left;font-weight:' + (nos ? 700 : 400) + '">' + (lg ? '<img src="' + esc(lg) + '" style="width:16px;height:16px;object-fit:contain;vertical-align:middle;margin-right:6px">' : '') + esc(t.name) + '</td><td style="' + tdC + '">' + t.games + '</td><td style="' + tdC + '">' + p1(r.cPF) + '</td><td style="' + tdC + '">' + p1(r.cPC) + '</td><td style="' + tdC + ';font-weight:800;color:' + (net > 0 ? 'var(--green)' : net < 0 ? 'var(--red)' : 'var(--text)') + '">' + (net > 0 ? '+' : '') + p1(net) + '</td><td style="' + tdC + '">' + t.w + ' / ' + t.l + '</td></tr>'; }).join('') + '</tbody></table></div>';
+      }
+    } else {
+      var arr = D.jug.filter(function (q) { return CL.quien === 'propio' ? q.propio : q.vol >= 2; });
+      var rowsJ = arr.map(function (q) {
+        var sn0 = (typeof sn === 'function') ? sn(q.name) : q.name, foto = fotoJ(q.name, q.propio);
+        return { name: q.key, games: q.pj, poca: q.vol < 2, propio: q.propio, img: foto || undefined, ini: iniJ(q.name), vol: q.vol, ts: q.ts, q: q, sn0: sn0,
+          cap: '<b style="color:var(--text)">' + esc(sn0) + '</b> · ' + esc(q.team) + ' · ' + q.pts + ' pts · campo ' + q.fgm + '/' + q.fga + ' · triples ' + q.m3 + '/' + q.a3 + ' · libres ' + q.ftm + '/' + q.fta + ' · TS% <b style="color:var(--text)">' + p1(q.ts) + '</b>' + (q.vol < 2 ? ' <span style="color:#e0a341">· muy pocos tiros: el dato puede engañar</span>' : '') };
+      });
+      rowsJ.forEach(function (r) { if (r.img === undefined) delete r.img; });
+      if (rowsJ.length < 3) cuerpo = '<div style="color:var(--text3);font-size:12px;padding:24px 0;text-align:center">Hay muy pocos tiros en clutch con estos filtros. Probá sacando "Solo partidos parejos".</div>';
+      else {
+        cuerpo = dispersion(rowsJ, eq, { R: 17, tocar: 'un jugador', tenue: ' Círculo atenuado = muy pocos tiros.', x: { k: 'vol', label: 'Tiros intentados en clutch (campo + libres) →', fmt: p1, s: 'Tiros', v: p1 }, y: { k: 'ts', label: 'TS% · efectividad →', fmt: p1, s: 'TS%', v: p1 },
+          quad: { tr: 'Tira y la mete', tl: 'Eficiente, tira poco', br: 'Tira mucho, no entra', bl: 'Poco protagonismo' } });
+        cuerpo += '<div style="overflow-x:auto;margin-top:10px"><table style="width:100%;border-collapse:collapse"><thead><tr><th style="' + thC + ';text-align:left">Jugador</th>' + (CL.quien === 'todos' ? '<th style="' + thC + ';text-align:left">Equipo</th>' : '') + '<th style="' + thC + '">PJ</th><th style="' + thC + '">PTS</th><th style="' + thC + '">Campo</th><th style="' + thC + '">Triples</th><th style="' + thC + '">Libres</th><th style="' + thC + '">TS%</th></tr></thead><tbody>' +
+          rowsJ.slice(0, 15).map(function (r) { var q = r.q; return '<tr><td style="' + tdC + ';text-align:left">' + esc(r.sn0) + '</td>' + (CL.quien === 'todos' ? '<td style="' + tdC + ';text-align:left;color:var(--text3)">' + esc(q.team) + '</td>' : '') + '<td style="' + tdC + '">' + q.pj + '</td><td style="' + tdC + ';font-weight:800;color:var(--green)">' + q.pts + '</td><td style="' + tdC + '">' + q.fgm + '/' + q.fga + '</td><td style="' + tdC + '">' + q.m3 + '/' + q.a3 + '</td><td style="' + tdC + '">' + q.ftm + '/' + q.fta + '</td><td style="' + tdC + '">' + p1(q.ts) + '</td></tr>'; }).join('') + '</tbody></table></div>' + (rowsJ.length > 15 ? '<div style="font-size:10.5px;color:var(--text3);margin-top:4px">La tabla muestra los 15 que más tiraron (de ' + rowsJ.length + '); el gráfico los incluye a todos.</div>' : '');
+      }
+    }
+    var pie = '<div style="font-size:10.5px;color:var(--text3);margin-top:8px;line-height:1.5">Cuenta los últimos 2:00 del 4.º cuarto y de cada prórroga, en ' + D.nCl + ' de ' + D.nTot + ' partidos' + (CL.parejo ? ' (los parejos al entrar a esos 2 minutos)' : '') + '. Con pocos partidos la muestra es chica: leelo como una pista, no como un veredicto. ' + (CL.vista === 'eq' ? 'Neto = puntos anotados menos recibidos por partido en esos 2 minutos.' : 'TS% = puntos / (2 × (tiros de campo + 0,44 × libres)). El tamaño del círculo es el mismo; los de tu equipo van resaltados.') + '</div>';
+    return ctrl + cuerpo + pie;
+  }
+  window.bpLigaCl = function (k, v) { if (k === 'vista') { CL.vista = v; SEL = ''; } else if (k === 'quien') { CL.quien = v; SEL = ''; } else CL.parejo = !!v; pintar(); };
   window.bpLigaPunto = function (i) { var n = NOMBRES[i]; SEL = (SEL === n) ? '' : n; pintar(); };
   var p1 = function (v) { return (Math.round(v * 10) / 10).toFixed(1); }, pc = function (v) { return Math.round(v) + '%'; };
   // ── Cuatro factores: tabla con colores (verde = de lo mejor de la liga), una fila por equipo ──
@@ -36904,10 +36982,10 @@ window.bpGuardia = function(){
       return '<button onclick="bpLigaTab(\'' + x.id + '\')" style="padding:5px 11px;border-radius:14px;font-size:11px;cursor:pointer;border:1px solid ' + (on ? 'var(--green)' : 'var(--border2)') +
         ';background:' + (on ? 'var(--green)' : 'transparent') + ';color:' + (on ? '#000' : 'var(--text2)') + ';font-weight:' + (on ? 700 : 500) + '">' + esc(x.t) + '</button>';
     }).join('');
-    var cuerpo = rows.length < 4 ? '<div style="color:var(--text3);font-size:12px;padding:24px 0;text-align:center">Hacen falta al menos 4 equipos con partidos para comparar la liga.</div>'
+    var cuerpo = (rows.length < 4 && t.id !== 'clutch') ? '<div style="color:var(--text3);font-size:12px;padding:24px 0;text-align:center">Hacen falta al menos 4 equipos con partidos para comparar la liga.</div>'
       : t.f(rows, eq || NADIE);
     return '<div class="card-t">📊 La liga de un vistazo</div>' +
-      '<div style="font-size:11px;color:var(--text3);margin:-2px 0 10px">' + (eq ? 'Cada punto es un equipo; el tuyo, en violeta.' : 'Cada punto es un equipo de la liga.') + ' ' + esc(t.n) + '</div>' +
+      '<div style="font-size:11px;color:var(--text3);margin:-2px 0 10px">' + (t.id === 'clutch' ? '' : (eq ? 'Cada punto es un equipo; el tuyo, en violeta.' : 'Cada punto es un equipo de la liga.') + ' ') + esc(t.n) + '</div>' +
       '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">' + chips + '</div>' + cuerpo;
   }
   function pintar() { var c = document.getElementById('bp-liga-card'); if (c) c.innerHTML = contenido(c.getAttribute('data-eq') || ''); }
@@ -41142,6 +41220,68 @@ function envolver(){
   w.__bp97=1;w.__bpIni=o.__bpIni;w.__bpDom=o.__bpDom;window.rHome=w;return true;
 }
 envolver();
+})();
+</script>
+<script id="bp-v103">
+/* v103/v104 · Clutch: últimos 2 minutos (4.º cuarto y prórrogas), con play-by-play. Se muestra en "La liga de un vistazo". */
+(function () {
+  if (window.BPClutch) return;
+  var SEG = 120, cache = {};
+  function propioKey() { try { if (typeof esVistaGlobal === 'function' && esVistaGlobal()) return ''; return (typeof activeTeamName === 'function') ? activeTeamName() : ''; } catch (e) { return ''; } }
+  function ck(n) { try { return typeof claveEquipo === 'function' ? claveEquipo(n) : String(n || '').toUpperCase(); } catch (e) { return String(n || ''); } }
+
+  function datos(parejo) {
+    var propio = propioKey(), key = parejo + '|' + propio + '|' + Object.keys(pbpStore).length;
+    if (cache.k === key) return cache.v;
+    var juegos = []; try { juegos = getTorneoGamesAll(); } catch (e) { juegos = []; }
+    var TE = {}, PJ = {}, nPbp = 0, nCl = 0;
+    juegos.forEach(function (g) {
+      var gid = null; try { gid = _gameId(g.fname); } catch (e) { }
+      if (!gid || !pbpTieneDatos(gid)) return;
+      var evs = pbpEventosCrudos(gid); if (!evs || !evs.length) return;
+      var a = (pbpStore[gid] || {}).a || {};
+      var nom = { local: a.nombreLocal || g.teamA || 'Local', visitante: a.nombreVisita || g.teamB || 'Visitante' };
+      nPbp++;
+      var lista = evs.map(function (e) { return Object.assign({}, e, { _seg: pbpSegTranscurridos(e, 10) }); }).sort(function (x, y) { return x._seg - y._seg; });
+      var maxQ = Math.max.apply(null, lista.map(function (e) { return e.cuarto || 1; }).concat([4]));
+      var fin = {}, ac = 0; for (var q = 1; q <= maxQ; q++) { ac += (q > 4 ? 300 : 600); fin[q] = ac; }
+      var sL = 0, sV = 0, dif0 = null, win = [];
+      lista.forEach(function (e) {
+        var pts = pbpPuntos(e.tipo), cl = (e.cuarto || 1) >= 4 && (fin[e.cuarto || 1] - e._seg) <= SEG;
+        if (cl) { if (dif0 == null) dif0 = Math.abs(sL - sV); win.push(e); }
+        if (pts) { if (e.equipo === 'local') sL += pts; else sV += pts; }
+      });
+      if (dif0 == null) return;
+      if (parejo && dif0 > 5) return;
+      nCl++;
+      var pf = { local: 0, visitante: 0 };
+      win.forEach(function (e) { var p = pbpPuntos(e.tipo); if (p) pf[e.equipo] += p; });
+      ['local', 'visitante'].forEach(function (lado) {
+        var club = nom[lado], k = ck(club), o = TE[k] || (TE[k] = { name: club, games: 0, pf: 0, pc: 0, w: 0, l: 0 });
+        var f = pf[lado], c = pf[lado === 'local' ? 'visitante' : 'local'];
+        o.games++; o.pf += f; o.pc += c; if (f > c) o.w++; else if (f < c) o.l++;
+      });
+      win.forEach(function (e) {
+        if (!e.jugador) return;
+        var t = e.tipo, esM = /^CANASTA-(1P|2P|3P)$/.test(t), esF = /^TIRO[123]-FALLADO$/.test(t);
+        if (!esM && !esF) return;
+        var club = nom[e.equipo], k = ck(club) + '#' + canonKey(e.jugador);
+        var o = PJ[k] || (PJ[k] = { name: e.jugador, team: club, propio: !!propio && ck(club) === ck(propio), g: {}, fgm: 0, fga: 0, m3: 0, a3: 0, ftm: 0, fta: 0, pts: 0 });
+        if (e.jugador.length > o.name.length) o.name = e.jugador;
+        o.g[gid] = 1;
+        if (/CANASTA-1P|TIRO1/.test(t)) { o.fta++; if (esM) { o.ftm++; o.pts += 1; } }
+        else if (/2P|TIRO2/.test(t)) { o.fga++; if (esM) { o.fgm++; o.pts += 2; } }
+        else { o.fga++; o.a3++; if (esM) { o.fgm++; o.m3++; o.pts += 3; } }
+      });
+    });
+    var jug = Object.keys(PJ).map(function (k) {
+      var o = PJ[k]; o.key = k; o.pj = Object.keys(o.g).length; o.vol = o.fga + 0.44 * o.fta; o.ts = o.vol > 0 ? o.pts / (2 * o.vol) * 100 : null; return o;
+    }).filter(function (o) { return o.fga + o.fta > 0; }).sort(function (a, b) { return b.vol - a.vol; });
+    var eq = Object.keys(TE).map(function (k) { return TE[k]; }).sort(function (a, b) { return ((b.pf - b.pc) / b.games) - ((a.pf - a.pc) / a.games); });
+    var v = { jug: jug, eq: eq, nPbp: nPbp, nCl: nCl, nTot: juegos.length, propio: propio };
+    cache = { k: key, v: v }; return v;
+  }
+  window.BPClutch = { datos: datos };
 })();
 </script>
 </body>
