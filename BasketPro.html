@@ -31815,9 +31815,14 @@ function getTorneoGamesAll() {
   var tActivo = cfgData.torneoActivo;
   var añoActivo = cfgData.temporadaActiva;
   var estricto = _ligaTieneMultiplesTorneos();
+  var todoAnio = !!window._BP_ALCANCE_ANIO;   // v106: informes "todo el año" (suma de torneos)
   return leagueGames.filter(function(g){
     if (g.scouting) return false; // los partidos de scouting NO afectan el torneo
-    if (tActivo) {
+    if (todoAnio) {
+      if (estricto && !g.torneoId) return false;
+      try { var _tt = (cfgData.temporadas || []).filter(function (t) { return String(t.año) === String(añoActivo); })[0]; if (g.torneoId && _tt && (_tt.torneos || []).length && !(_tt.torneos || []).some(function (x) { return x.id === g.torneoId; })) return false; } catch (e) { }
+    }
+    else if (tActivo) {
       if (estricto) { if (g.torneoId !== tActivo) return false; }
       else { if (g.torneoId && g.torneoId !== tActivo) return false; }
     }
@@ -31979,7 +31984,7 @@ function _statsFingerprint() {
   }
   return (typeof currentLeagueId==='function'?currentLeagueId():'') + '|'
     + (cfgData.torneoActivo||'') + '|' + (cfgData.temporadaActiva||'') + '|'
-    + lg.length + '|' + suma;
+    + (window._BP_ALCANCE_ANIO ? 'Y|' : '') + lg.length + '|' + suma;
 }
 
 function getTorneoTeams() {
@@ -32645,7 +32650,15 @@ function _getAllLeaguePlayersUncached() {
   // partido pasaba el filtro de "ya visto" dos veces y sus jugadores quedaban
   // duplicados (un jugador con su promedio de la temporada, y ADEMÁS una fila
   // aparte de "1 partido" con los mismos números de esa fecha).
-  const vistos = new Set();
+  // v106: dos copias del mismo partido (una con número de fecha y otra sin él, p. ej. Naposta en Torneo 1)
+  // se reconocen como la misma si coinciden equipos y marcador y a alguna le falta la fecha.
+  const vistos = (function () {
+    const porPM = new Map(), otros = new Set();
+    return {
+      has: k => { const a = String(k).split('|'); if (a.length !== 3) return otros.has(k); return (porPM.get(a[0] + '|' + a[2]) || []).some(f => f === a[1] || f === '' || a[1] === ''); },
+      add: k => { const a = String(k).split('|'); if (a.length !== 3) { otros.add(k); return; } const pm = a[0] + '|' + a[2]; (porPM.has(pm) ? porPM.get(pm) : porPM.set(pm, []).get(pm)).push(a[1]); }
+    };
+  })();
   const _equiposDeJuego = g => {
     if (g._teamA || g._teamB) return [g._teamA || g.rival || 'Equipo A', g._teamB || 'Equipo B'];
     if (g._perspective) return [g._perspective, g.rival];
@@ -32661,7 +32674,7 @@ function _getAllLeaguePlayersUncached() {
     const marcador = (sA != null && sB != null) ? [sA, sB].sort((x, y) => x - y).join('-') : '';
     // Si falta fecha y marcador (dato viejo incompleto), se cae al fname para
     // no fusionar por error partidos distintos sin ningún dato que los distinga.
-    return (fecha || marcador) ? (par + '|' + fecha + '|' + marcador) : (par + '|' + (g.fname || '').toLowerCase().trim());
+    return (fecha || marcador) ? (par + '|' + fecha + '|' + marcador) : (par + '#' + (g.fname || '').toLowerCase().trim());
   };
 
   // Jugadores de los partidos cargados. En modo Vista general, cada partido trae
@@ -44010,6 +44023,81 @@ envolver();
     cache = { k: key, v: v }; return v;
   }
   window.BPClutch = { datos: datos };
+})();
+</script>
+<script id="bp-v106">
+/* v106 · Informe de jugador: período "Todo el año" (suma todos los torneos de la temporada activa) */
+(function () {
+  if (window.BPAlcance) return;
+  var ST = { m: 'torneo' };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  function temp() { try { var a = cfgData.temporadaActiva; return (cfgData.temporadas || []).filter(function (t) { return String(t.año) === String(a); })[0] || null; } catch (e) { return null; } }
+  function torneos() { var t = temp(); return t ? (t.torneos || []) : []; }
+  function anio() { return ST.m === 'anio' && torneos().length > 1; }
+  function con(fn, on) { var prev = window._BP_ALCANCE_ANIO; window._BP_ALCANCE_ANIO = !!on; try { return fn(); } finally { window._BP_ALCANCE_ANIO = prev; } }
+  function envolver(n) {
+    var o = window[n]; if (typeof o !== 'function') return;
+    window[n] = function () { var a = arguments, t = this; return con(function () { return o.apply(t, a); }, anio()); };
+  }
+  ['_infAbrirInformeCompleto', '_infAbrirComparativa', '_infJugLigaToggle', '_infJugLigaAll'].forEach(envolver);
+
+  // Selector de período, arriba del panel de jugadores
+  var oPanel = window._infRenderPanelJugadoresLiga;
+  if (typeof oPanel === 'function') window._infRenderPanelJugadoresLiga = function () {
+    var h = con(function () { return oPanel.apply(null, arguments); }, anio());
+    var tor = torneos(); if (tor.length < 2) { ST.m = 'torneo'; return h; }
+    var act = tor.filter(function (t) { return t.id === cfgData.torneoActivo; })[0];
+    var s = 'background:var(--bg2);border:0.5px solid var(--border);color:var(--text);border-radius:6px;padding:5px 9px;font-size:12px';
+    return '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;padding:8px 10px;border:1px solid var(--border2);border-radius:8px;background:rgba(27,122,61,.07)">' +
+      '<span style="font-size:11px;font-weight:700;color:var(--text2)">📅 Período del informe</span>' +
+      '<select onchange="_infSetAlcance(this.value)" style="' + s + '">' +
+      '<option value="torneo"' + (ST.m === 'torneo' ? ' selected' : '') + '>Solo este torneo' + (act ? ' (' + esc(act.nombre) + ')' : '') + '</option>' +
+      '<option value="anio"' + (ST.m === 'anio' ? ' selected' : '') + '>Todo el año ' + esc(cfgData.temporadaActiva) + ' (' + tor.map(function (t) { return esc(t.nombre); }).join(' + ') + ')</option></select></div>' + h;
+  };
+  window._infSetAlcance = function (v) {
+    ST.m = v === 'anio' ? 'anio' : 'torneo';
+    try { _infRenderPanelJugadorAudiencia('inf-jugador-panel'); } catch (e) { }
+  };
+
+  // Informe individual: encabezado del período + cuadro por torneo
+  var oH = window._infHtmlInformeCompleto;
+  if (typeof oH === 'function') window._infHtmlInformeCompleto = function (p) {
+    if (!anio()) return oH.apply(this, arguments);
+    var anioTxt = cfgData.temporadaActiva, lab0 = cfgData.torneo, act = cfgData.torneoActivo, tor = torneos(), filas = [];
+    var ck = function (x) { return (typeof claveEquipo === 'function') ? claveEquipo(x) : x; };
+    tor.forEach(function (t) {
+      try {
+        cfgData.torneoActivo = t.id;
+        var L = con(function () { return _infGetJugadoresLiga(); }, false);
+        var q = L.filter(function (x) { return ck(x.team) === ck(p.team) && canonKey(x.name) === canonKey(p.name); })[0];
+        if (q && q.pg) filas.push({ n: t.nombre, q: q });
+      } catch (e) { }
+    });
+    cfgData.torneoActivo = act;
+    var html;
+    cfgData.torneo = (lab0 || '') + ' · Todo el año ' + anioTxt;
+    try { html = oH.apply(this, arguments); } finally { cfgData.torneo = lab0; }
+    var f1x = function (v) { return (v == null || !isFinite(v)) ? '–' : (Math.round(v * 10) / 10).toFixed(1); };
+    var fila = function (n, q, tot) {
+      var pr = q.prom || {};
+      return '<tr style="' + (tot ? 'background:#eaf5ee;font-weight:800' : '') + '"><td style="text-align:left;padding:6px 8px;border-bottom:1px solid #e8e8e8">' + esc(n) + '</td>' +
+        [q.pg, pr.MIN, pr.PTS, pr.REB, pr.AST, pr.PER, pr.VAL, pr.TC2pct, pr.TC3pct, pr.TLpct, pr.TS].map(function (v, i) { return '<td style="text-align:center;padding:6px 4px;border-bottom:1px solid #e8e8e8">' + (i === 0 ? (v || 0) : f1x(v)) + '</td>'; }).join('') + '</tr>';
+    };
+    var tendencia = '';
+    if (filas.length >= 2) {
+      var d = (filas[filas.length - 1].q.prom.VAL || 0) - (filas[0].q.prom.VAL || 0);
+      tendencia = '<div style="font-size:10.5px;color:#555;margin-top:6px">Valoración del primer al último torneo: <b style="color:' + (d >= 0 ? '#1b7a3d' : '#c0392b') + '">' + (d >= 0 ? '+' : '') + f1x(d) + '</b>. Los promedios del año ponderan cada partido por igual.</div>';
+    }
+    var tabla = '<div class="sec">📅 Desempeño por torneo · ' + esc(anioTxt) + '</div>' +
+      '<table style="width:100%;border-collapse:collapse;font-size:11px"><thead><tr style="background:#1b7a3d;color:#fff"><th style="text-align:left;padding:6px 8px">Torneo</th>' +
+      ['PJ', 'MIN', 'PTS', 'REB', 'AST', 'PÉRD', 'VAL', '%2P', '%3P', '%TL', 'TS%'].map(function (h) { return '<th style="padding:6px 4px;text-align:center">' + h + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      filas.map(function (r) { return fila(r.n, r.q, false); }).join('') + fila('Año completo', p, true) + '</tbody></table>' + tendencia;
+    var banner = '<div style="background:#1b7a3d;color:#fff;border-radius:8px;padding:8px 14px;margin-bottom:14px;font-size:12px;font-weight:700">📅 Informe de todo el año ' + esc(anioTxt) + ' · ' + tor.map(function (t) { return esc(t.nombre); }).join(' + ') + ' · ' + (p.pg || 0) + ' partidos</div>';
+    if (html.indexOf('<div class="page">') >= 0) html = html.replace('<div class="page">', '<div class="page">' + banner);
+    if (html.indexOf('<div class="sec">🔑 Clave</div>') >= 0) html = html.replace('<div class="sec">🔑 Clave</div>', tabla + '<div class="sec">🔑 Clave</div>');
+    return html;
+  };
+  window.BPAlcance = { set: function (v) { ST.m = v; }, get: function () { return ST.m; }, anio: anio, con: con };
 })();
 </script>
 </body>
