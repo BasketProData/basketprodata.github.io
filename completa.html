@@ -4029,6 +4029,7 @@ const dc   = id => { if(charts[id]){ charts[id].destroy(); delete charts[id]; } 
 // Palabras clave de playoff (nuevas + compatibilidad con nombres viejos).
 // Si no aparece ninguna → es Etapa Regular (fase 1).
 var PLAYOFF_PHASES = [
+  {key:'CUAD',    re:/\bCUADRANGULAR(?:ES)?\b/i,                     label:'Cuadrangular', order:2500},
   {key:'16VOS',   re:/\b16\s*VOS\b|\bDIECIS[EÉ]ISAVOS\b/i,           label:'16vos',     order:500},
   {key:'8VOS',    re:/\b8\s*VOS\b|\bOCTAVOS\b/i,                     label:'8vos',      order:1000},
   {key:'4TOS',    re:/\b4\s*TOS\b|\bCUARTOS\b/i,                     label:'Cuartos',   order:2000},
@@ -26686,7 +26687,7 @@ function _epRender() {
   const equipos = (typeof getEquiposTorneo==='function') ? getEquiposTorneo(g.torneoId).map(e=>e.nombre) : [];
   const optsEquipo = (sel) => ['<option value="__manual__">'+escHtml(sel)+' (no está en el registro)</option>']
     .concat(equipos.map(e => `<option value="${escHtml(e)}" ${e===sel?'selected':''}>${escHtml(e)}</option>`)).join('');
-  const faseLabels = {regular:'Fase regular', playin:'Play-in/Reclasificación', playout:'Play-out/Permanencia', '4tos':'Cuartos de final', semis:'Semifinal', final:'Final'};
+  const faseLabels = {regular:'Fase regular', playin:'Play-in/Reclasificación', playout:'Play-out/Permanencia', '4tos':'Cuartos de final', semis:'Semifinal', final:'Final', cuadsemi:'Cuadrangular semifinal', cuadfinal:'Cuadrangular final'};
   const faseActual = g.isPlayoff ? (Object.keys(faseLabels).find(k=>faseLabels[k]===g.playoffPhase) || '4tos') : 'regular';
 
   const tablaJugadores = (players, lado) => {
@@ -26771,7 +26772,7 @@ function _epGuardarLiga() {
   g.scoreB = parseInt(document.getElementById('ep-scoreB').value)||0;
   g.fname = document.getElementById('ep-fname').value.trim() || g.fname;
   const faseVal = document.getElementById('ep-fase').value;
-  const faseLabels = {regular:null, playin:'Play-in', playout:'Play-out', '4tos':'Cuartos de final', semis:'Semifinal', final:'Final'};
+  const faseLabels = {regular:null, playin:'Play-in', playout:'Play-out', '4tos':'Cuartos de final', semis:'Semifinal', final:'Final', cuadsemi:'Cuadrangular semifinal', cuadfinal:'Cuadrangular final'};
   g.isPlayoff = faseVal !== 'regular';
   g.fase = g.isPlayoff ? 2 : 1;
   g.playoffPhase = faseLabels[faseVal];
@@ -27783,7 +27784,8 @@ function _cpHtmlStep3() {
     + '<div style="margin-bottom:12px"><label style="font-size:11px;color:var(--text3);display:block;margin-bottom:4px">Tipo de partido</label>'
     + '<select id="cp-fase" onchange="_cp.fase=this.value" style="width:100%;padding:8px;border:1px solid var(--border2);border-radius:6px;background:var(--bg);color:var(--text);font-size:12px">'
     + '<option value="regular">Fase regular</option><option value="playin">Play-in / Reclasificación</option><option value="playout">Play-out / Permanencia</option>'
-    + '<option value="4tos">Cuartos de final</option><option value="semis">Semifinal</option><option value="final">Final</option></select></div>'
+    + '<option value="4tos">Cuartos de final</option><option value="semis">Semifinal</option><option value="final">Final</option>'
+    + '<option value="cuadsemi">Cuadrangular semifinal (Apertura)</option><option value="cuadfinal">Cuadrangular final (Apertura)</option></select></div>'
     + '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">'
     + '<div><label style="font-size:11px;color:var(--text3);display:block;margin-bottom:4px">Nº de fecha <span style="color:var(--text3)">(jornada)</span></label>'
     + '<input type="number" min="1" max="60" step="1" value="'+(_cp.fechaNum||'')+'" oninput="_cp.fechaNum=this.value"'
@@ -27999,7 +28001,7 @@ function _cpFechaOcupada(fnum) {
   return null;
 }
 
-var FASE_LABELS_CP = {regular:'Fase regular', playin:'Play-in / Reclasificación', playout:'Play-out / Permanencia', '4tos':'Cuartos de final', semis:'Semifinal', final:'Final'};
+var FASE_LABELS_CP = {regular:'Fase regular', playin:'Play-in / Reclasificación', playout:'Play-out / Permanencia', '4tos':'Cuartos de final', semis:'Semifinal', final:'Final', cuadsemi:'Cuadrangular semifinal', cuadfinal:'Cuadrangular final'};
 
 function _cpHtmlStep4() {
   if (_cp.tipo==='acciones') return _cpHtmlStep4Acciones();
@@ -28242,7 +28244,8 @@ function _cpConfirmarInterno() {
   if (_cp.tipo === 'acciones') { _cpConfirmarAcciones(); return; }
 
   var faseInfo = { regular:{isPlayoff:false,kw:''}, playin:{isPlayoff:true,kw:'Play-in'}, playout:{isPlayoff:true,kw:'Play-out'},
-    '4tos':{isPlayoff:true,kw:'Cuartos de final'}, semis:{isPlayoff:true,kw:'Semifinal'}, final:{isPlayoff:true,kw:'Final'} }[_cp.fase] || {isPlayoff:false,kw:''};
+    '4tos':{isPlayoff:true,kw:'Cuartos de final'}, semis:{isPlayoff:true,kw:'Semifinal'}, final:{isPlayoff:true,kw:'Final'},
+    cuadsemi:{isPlayoff:true,kw:'Cuadrangular semifinal'}, cuadfinal:{isPlayoff:true,kw:'Cuadrangular final'} }[_cp.fase] || {isPlayoff:false,kw:''};
 
   var scoreLocal, scoreVisita, playersLocal, playersVisita;
   if (_cp.tipo==='box') {
@@ -41370,6 +41373,549 @@ envolver();
     return html;
   };
   window.BPAlcance = { set: function (v) { ST.m = v; }, get: function () { return ST.m; }, anio: anio, con: con };
+})();
+</script>
+<script id="bp-v107">
+/* Archivo de torneos: resumen liviano dentro de la app + archivo completo descargable. */
+window.BPArchivo = (function(){
+  var esc = function(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); };
+  var num = function(v){ v = +v; return isFinite(v) ? v : 0; };
+  var gid = function(f){ try { return _gameId(f); } catch(e){ return f; } };
+
+  function infoTorneo(id){
+    var out = null;
+    ((cfgData.temporadas)||[]).forEach(function(t){ (t.torneos||[]).forEach(function(to){ if (to.id===id) out = { to:to, anio:t.año }; }); });
+    return out;
+  }
+  function juegosDe(id){ return (leagueGames||[]).filter(function(g){ return g && g.torneoId===id; }); }
+
+  function resumen(id){
+    var inf = infoTorneo(id), gs = juegosDe(id);
+    var tm = {}, jug = {}, res = [];
+    gs.forEach(function(g){
+      var A = String(g.teamA||'').trim(), B = String(g.teamB||'').trim(), sa = num(g.scoreA), sb = num(g.scoreB);
+      res.push([g.fecha||'', g.fase||'', A, B, sa, sb, g.isPlayoff?1:0, g.playoffPhase||'']);
+      if (!g.isPlayoff) {
+        [[A,sa,sb],[B,sb,sa]].forEach(function(x){
+          var t = tm[x[0]] || (tm[x[0]] = { n:x[0], pj:0, g:0, p:0, pf:0, pc:0 });
+          t.pj++; t.pf += x[1]; t.pc += x[2]; if (x[1]>x[2]) t.g++; else t.p++;
+        });
+      }
+      [['playersA',A],['playersB',B]].forEach(function(l){
+        (g[l[0]]||[]).forEach(function(p){
+          if (!p || !p.N) return;
+          var min = num(p.MIN); if (!(min>0) && !num(p.PTS)) return;
+          var k = String(p.N).trim()+'||'+l[1];
+          var j = jug[k] || (jug[k] = { n:String(p.N).trim(), e:l[1], pj:0, min:0, pts:0, reb:0, ast:0, rec:0, t2m:0, t2i:0, t3m:0, t3i:0, tlm:0, tli:0 });
+          j.pj++; j.min+=min; j.pts+=num(p.PTS); j.reb+=num(p.REB); j.ast+=num(p.AST); j.rec+=num(p.REC);
+          j.t2m+=num(p.TC2m); j.t2i+=num(p.TC2i); j.t3m+=num(p.TC3m); j.t3i+=num(p.TC3i); j.tlm+=num(p.TLm); j.tli+=num(p.TLi);
+        });
+      });
+    });
+    var tabla = Object.keys(tm).map(function(k){ var t = tm[k]; t.pts = t.g*2 + t.p; return t; })
+      .sort(function(a,b){ return (b.pts-a.pts) || ((b.pf-b.pc)-(a.pf-a.pc)); });
+    var jugadores = Object.keys(jug).map(function(k){ var j = jug[k]; ['min'].forEach(function(f){ j[f] = Math.round(j[f]*10)/10; }); return j; })
+      .filter(function(j){ return j.pj >= 1; }).sort(function(a,b){ return b.pts-a.pts; });
+    var po = (cfgData.playoffsPorTorneo||{})[id] || null, camp = '', sub = '';
+    try {
+      var fin = po && po.rounds && po.rounds[3] && po.rounds[3][0];
+      if (fin && fin.a && fin.b) { var ga = num(fin.winsA), gb = num(fin.winsB); if (ga!==gb) { camp = ga>gb?fin.a:fin.b; sub = ga>gb?fin.b:fin.a; } }
+    } catch(e){}
+    return { v:1, id:id, nombre:inf?(inf.to.nombre||id):id, anio:inf?inf.anio:'', archivadoEn:new Date().toISOString(),
+      partidos:gs.length, campeon:camp, subcampeon:sub, tabla:tabla, jugadores:jugadores, resultados:res,
+      playoffs: po ? JSON.parse(JSON.stringify(po)) : null };
+  }
+
+  // Claves de pbp/acc/mapa que NO se pueden borrar porque las usa un partido que se queda.
+  function clavesCompartidas(id){
+    var s = {};
+    (leagueGames||[]).forEach(function(g){ if (g && g.torneoId!==id) { s[g.fname]=1; s[gid(g.fname)]=1; s['_zonas_'+g.fname]=1; } });
+    return s;
+  }
+
+  function paquete(id){
+    var gs = juegosDe(id), inf = infoTorneo(id), comp = clavesCompartidas(id);
+    var pbp = {}, acc = {}, mapa = {};
+    gs.forEach(function(g){
+      var f = g.fname, i = gid(f);
+      [f,i].forEach(function(k){ if (pbpStore && pbpStore[k]!==undefined) pbp[k] = pbpStore[k]; });
+      if (accData && accData[f]!==undefined) acc[f] = accData[f];
+      if (shotMapStore) [f,'_zonas_'+f].forEach(function(k){ if (shotMapStore[k]!==undefined) mapa[k] = shotMapStore[k]; });
+    });
+    return { _basketpro_archivo:1, version:1, ligaId:(typeof currentLeagueId==='function'?currentLeagueId():''),
+      ligaNombre:(cfgData.torneo||cfgData.asoc||''), creadoEn:new Date().toISOString(),
+      torneoId:id, anio:inf?inf.anio:'', torneoCfg: inf?inf.to:null,
+      playoffs:(cfgData.playoffsPorTorneo||{})[id]||null, resumen:resumen(id),
+      partidos:gs, pbp:pbp, acc:acc, shotMap:mapa };
+  }
+
+  function descargar(obj, nombre){
+    var blob = new Blob([JSON.stringify(obj)], {type:'application/json'});
+    var url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = nombre; document.body.appendChild(a); a.click();
+    setTimeout(function(){ document.body.removeChild(a); URL.revokeObjectURL(url); }, 200);
+  }
+  function nombreArchivo(id, r){
+    var s = ((cfgData.torneo||'liga')+'_'+(r.nombre||id)+'_'+(r.anio||'')).replace(/[^\w\-]+/g,'_');
+    return 'BasketPro_archivo_'+s+'.json';
+  }
+  function bytes(o){ try { return JSON.stringify(o).length; } catch(e){ return 0; } }
+
+  function archivar(id){
+    if (typeof BP_CLIENT_MODE!=='undefined' && BP_CLIENT_MODE) return;
+    var inf = infoTorneo(id), gs = juegosDe(id);
+    if (!inf || !gs.length) { alert('Ese torneo no tiene partidos para archivar.'); return; }
+    var activo = (cfgData.torneoActivo===id);
+    if (!confirm('Archivar "'+inf.to.nombre+'" ('+gs.length+' partidos)\n\n1) Se descarga un archivo con TODO el torneo (box scores, play-by-play, mapas).\n2) Después se borran de la app esos datos pesados y queda un resumen: tabla, resultados, playoffs y promedios de jugadores.\n\n'+(activo?'⚠️ Es el torneo activo: la app va a quedar sin partidos en ese torneo.\n\n':'')+'Guardá bien el archivo descargado: es la única copia completa.')) return;
+    var pk = paquete(id), res = pk.resumen, antes = bytes(leagueGames)+bytes(pbpStore)+bytes(accData)+bytes(shotMapStore);
+    descargar(pk, nombreArchivo(id, res));
+    setTimeout(function(){
+      if (!confirm('¿Se descargó el archivo "'+nombreArchivo(id,res)+'"?\n\nAceptar = borrar los datos pesados del torneo de la app.\nCancelar = no se borra nada (podés repetir).')) return;
+      var comp = clavesCompartidas(id);
+      gs.forEach(function(g){
+        var f = g.fname, i = gid(f);
+        [f,i].forEach(function(k){ if (!comp[k] && pbpStore && pbpStore[k]!==undefined) delete pbpStore[k]; });
+        if (!comp[f] && accData && accData[f]!==undefined) delete accData[f];
+        if (shotMapStore) [f,'_zonas_'+f].forEach(function(k){ if (!comp[k] && shotMapStore[k]!==undefined) delete shotMapStore[k]; });
+      });
+      leagueGames = leagueGames.filter(function(g){ return !(g && g.torneoId===id); });
+      cfgData.archivo = cfgData.archivo || {};
+      res.archivadoEn = new Date().toISOString();
+      cfgData.archivo[id] = res;
+      inf.to.archivado = true;
+      try { saveToStorage(); } catch(e){ console.warn(e); }
+      var despues = bytes(leagueGames)+bytes(pbpStore)+bytes(accData)+bytes(shotMapStore)+bytes(res);
+      if (typeof toast==='function') toast('Archivado: se liberaron '+Math.round((antes-despues)/1024)+' KB.');
+      try { if (typeof refresh==='function') refresh(); } catch(e){}
+      pintar();
+    }, 600);
+  }
+
+  function restaurar(file){
+    if (!file) return;
+    var rd = new FileReader();
+    rd.onload = function(ev){
+      var o; try { o = JSON.parse(ev.target.result); } catch(e){ alert('El archivo no es válido.'); return; }
+      if (!o || !o._basketpro_archivo || !Array.isArray(o.partidos)) { alert('No parece un archivo de torneo de BasketPro.'); return; }
+      var miId = (typeof currentLeagueId==='function'?currentLeagueId():'');
+      if (o.ligaId && miId && o.ligaId!==miId && !confirm('Este archivo es de otra liga ("'+(o.ligaNombre||o.ligaId)+'"). ¿Restaurarlo igual en la liga actual?')) return;
+      if (!confirm('Restaurar "'+((o.resumen&&o.resumen.nombre)||o.torneoId)+'" con '+o.partidos.length+' partidos?')) return;
+      var ya = {}; leagueGames.forEach(function(g){ ya[g.torneoId+'|'+g.fname] = 1; });
+      var n = 0; o.partidos.forEach(function(g){ if (!ya[g.torneoId+'|'+g.fname]) { leagueGames.push(g); n++; } });
+      Object.keys(o.pbp||{}).forEach(function(k){ pbpStore[k] = o.pbp[k]; });
+      Object.keys(o.acc||{}).forEach(function(k){ accData[k] = o.acc[k]; });
+      Object.keys(o.shotMap||{}).forEach(function(k){ shotMapStore[k] = o.shotMap[k]; });
+      if (o.playoffs) { cfgData.playoffsPorTorneo = cfgData.playoffsPorTorneo || {}; if (!cfgData.playoffsPorTorneo[o.torneoId]) cfgData.playoffsPorTorneo[o.torneoId] = o.playoffs; }
+      if (cfgData.archivo) delete cfgData.archivo[o.torneoId];
+      var inf = infoTorneo(o.torneoId); if (inf) delete inf.to.archivado;
+      try { saveToStorage(); } catch(e){}
+      if (typeof toast==='function') toast('Restaurado: '+n+' partidos.');
+      try { if (typeof refresh==='function') refresh(); } catch(e){}
+      pintar();
+    };
+    rd.readAsText(file);
+  }
+
+  function ver(id){
+    var r = (cfgData.archivo||{})[id]; if (!r) return;
+    var f1 = function(v){ return (Math.round(v*10)/10).toFixed(1); };
+    var pct = function(m,i){ return i>0 ? Math.round(m*100/i)+'%' : '–'; };
+    var th = 'style="text-align:right;padding:3px 6px"', td = 'style="text-align:right;padding:3px 6px;border-top:1px solid var(--border)"', tl = 'style="padding:3px 6px;border-top:1px solid var(--border)"';
+    var tabla = '<table style="width:100%;border-collapse:collapse;font-size:11.5px"><tr><th style="text-align:left;padding:3px 6px">#</th><th style="text-align:left;padding:3px 6px">Equipo</th><th '+th+'>PJ</th><th '+th+'>G</th><th '+th+'>P</th><th '+th+'>PF</th><th '+th+'>PC</th><th '+th+'>Pts</th></tr>'
+      + r.tabla.map(function(t,i){ return '<tr><td '+tl+'>'+(i+1)+'</td><td '+tl+'>'+esc(t.n)+'</td><td '+td+'>'+t.pj+'</td><td '+td+'>'+t.g+'</td><td '+td+'>'+t.p+'</td><td '+td+'>'+t.pf+'</td><td '+td+'>'+t.pc+'</td><td '+td+'><b>'+t.pts+'</b></td></tr>'; }).join('')+'</table>';
+    var jug = '<table style="width:100%;border-collapse:collapse;font-size:11.5px"><tr><th style="text-align:left;padding:3px 6px">Jugador</th><th '+th+'>PJ</th><th '+th+'>MIN</th><th '+th+'>PTS</th><th '+th+'>REB</th><th '+th+'>AST</th><th '+th+'>T2</th><th '+th+'>T3</th><th '+th+'>TL</th></tr>'
+      + r.jugadores.slice(0,60).map(function(j){ var pj=j.pj||1; return '<tr><td '+tl+'>'+esc(j.n)+' <span style="color:var(--text3);font-size:10px">'+esc(String(j.e).replace(/^\s*\d+[°ºª]\s*/,''))+'</span></td><td '+td+'>'+j.pj+'</td><td '+td+'>'+f1(j.min/pj)+'</td><td '+td+'><b>'+f1(j.pts/pj)+'</b></td><td '+td+'>'+f1(j.reb/pj)+'</td><td '+td+'>'+f1(j.ast/pj)+'</td><td '+td+'>'+pct(j.t2m,j.t2i)+'</td><td '+td+'>'+pct(j.t3m,j.t3i)+'</td><td '+td+'>'+pct(j.tlm,j.tli)+'</td></tr>'; }).join('')+'</table>';
+    var resu = r.resultados.map(function(x){ return '<div style="padding:3px 0;border-top:1px solid var(--border);font-size:11.5px"><span style="color:var(--text3)">'+esc(x[7]||x[1]||'')+'</span> '+esc(x[2])+' <b>'+x[4]+'</b> – <b>'+x[5]+'</b> '+esc(x[3])+'</div>'; }).join('');
+    var bg = document.createElement('div');
+    bg.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:99999;display:flex;align-items:center;justify-content:center;padding:14px';
+    bg.onclick = function(e){ if (e.target===bg) bg.remove(); };
+    bg.innerHTML = '<div style="background:var(--bg2,#1a1a1a);color:var(--text,#fff);border:1px solid var(--border2,#444);border-radius:12px;max-width:760px;width:100%;max-height:88vh;overflow:auto;padding:18px">'
+      + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><div style="font-size:16px;font-weight:800">📦 '+esc(r.nombre)+' '+esc(r.anio)+'</div><button class="btn btn-sm" onclick="this.closest(\'div[style*=fixed]\').remove()">✕</button></div>'
+      + '<div style="font-size:11px;color:var(--text3);margin-bottom:10px">Archivado el '+esc((r.archivadoEn||'').slice(0,10))+' · '+r.partidos+' partidos'+(r.campeon?' · 🏆 Campeón: <b style="color:var(--text)">'+esc(r.campeon)+'</b>'+(r.subcampeon?' (sub: '+esc(r.subcampeon)+')':''):'')+'</div>'
+      + '<div style="font-weight:700;font-size:12px;margin:8px 0 4px">Tabla de la fase regular</div>'+tabla
+      + '<div style="font-weight:700;font-size:12px;margin:14px 0 4px">Jugadores (promedios por partido)</div>'+jug
+      + '<details style="margin-top:14px"><summary style="cursor:pointer;font-weight:700;font-size:12px">Resultados ('+r.resultados.length+')</summary>'+resu+'</details></div>';
+    document.body.appendChild(bg);
+  }
+
+  function pintar(){
+    var el = document.getElementById('cfg-almacenamiento'); if (!el) return;
+    var prev = document.getElementById('bp-archivo-sec'); if (prev) prev.remove();
+    var cli = (typeof BP_CLIENT_MODE!=='undefined' && BP_CLIENT_MODE);
+    var cand = [];
+    ((cfgData.temporadas)||[]).forEach(function(t){ (t.torneos||[]).forEach(function(to){
+      var n = juegosDe(to.id).length; if (n>0) cand.push({ id:to.id, nombre:to.nombre||to.id, anio:t.año, n:n, activo:cfgData.torneoActivo===to.id, kb:Math.round(bytes(juegosDe(to.id))/1024) });
+    }); });
+    var arch = Object.keys(cfgData.archivo||{}).map(function(k){ return cfgData.archivo[k]; });
+    if (cli && !arch.length) return;
+    var h = '<div id="bp-archivo-sec" style="margin-top:14px;padding-top:10px;border-top:1px solid var(--border)">';
+    if (!cli) {
+      h += '<div style="font-size:11px;font-weight:700;color:var(--text2);margin-bottom:3px">📦 Archivar torneo terminado</div>'
+        + '<div style="font-size:10.5px;color:var(--text3);margin-bottom:8px">Descarga un archivo completo del torneo y borra de la app box scores, play-by-play y mapas. Queda un resumen consultable (tabla, resultados, playoffs, promedios).</div>';
+      h += cand.map(function(t){ return '<div style="display:flex;align-items:center;gap:10px;padding:5px 0;border-bottom:1px solid var(--border)"><div style="flex:1;font-size:11.5px;color:var(--text2)">'+esc(t.nombre)+' <span style="color:var(--text3)">'+esc(t.anio)+'</span>'+(t.activo?' <span style="font-size:9px;color:#c9a227;border:1px solid #c9a227;border-radius:8px;padding:0 5px">activo</span>':'')+'<div style="font-size:10px;color:var(--text3)">'+t.n+' partidos · ~'+t.kb+' KB de box scores</div></div><button class="btn btn-sm" style="font-size:10px;width:96px" onclick="BPArchivo.archivar(\''+t.id+'\')">Archivar</button></div>'; }).join('') || '<div style="font-size:11px;color:var(--text3)">No hay torneos con partidos.</div>';
+    }
+    if (arch.length) {
+      h += '<div style="font-size:11px;font-weight:700;color:var(--text2);margin:12px 0 4px">Torneos archivados</div>'
+        + arch.map(function(r){ return '<div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--border)"><div style="flex:1;font-size:11.5px;color:var(--text2)">'+esc(r.nombre)+' <span style="color:var(--text3)">'+esc(r.anio)+'</span>'+(r.campeon?' · 🏆 '+esc(r.campeon):'')+'</div><button class="btn btn-sm" style="font-size:10px" onclick="BPArchivo.ver(\''+esc(r.id)+'\')">Ver resumen</button></div>'; }).join('');
+    }
+    if (!cli) h += '<div style="margin-top:10px"><label class="btn btn-sm" style="font-size:10px;cursor:pointer">📂 Restaurar un archivo de torneo<input type="file" accept=".json" style="display:none" onchange="BPArchivo.restaurar(this.files[0]);this.value=\'\'"></label></div>';
+    h += '</div>';
+    el.insertAdjacentHTML('beforeend', h);
+  }
+
+  var _ra = window.renderAlmacenamiento;
+  if (typeof _ra==='function') window.renderAlmacenamiento = renderAlmacenamiento = function(){ _ra.apply(this, arguments); try { pintar(); } catch(e){ console.warn(e); } };
+  window.torneosArchivables = function(){ return []; };   // reemplazado por el archivo completo
+  return { resumen:resumen, paquete:paquete, archivar:archivar, restaurar:restaurar, ver:ver, pintar:pintar };
+})();
+</script>
+<script id="bp-v114">
+/* Liga Femenina · fase nacional: lee las tablas de las 3 zonas (ligas) y arma clasificados, cuadrangulares y cuadro de 16. */
+window.BPFem = (function(){
+  var KOV = 'bball_basketpro_fem_nacional_v1';
+  var esc = function(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); };
+  var nk = function(s){ return String(s||'').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,' ').trim(); };
+  var st = { etapa:'apertura' };
+  var nq = function(s){ return nk(s).replace(/\s*\([^)]*\)\s*/g,' ').replace(/\s+/g,' ').trim(); };
+
+  function zonaDe(div){ div = nk(div); return /CUADRANGULAR/.test(div)?'Q' : /NORTE/.test(div)?'A' : /CENTRO/.test(div)?'B' : /SUR/.test(div)?'C' : null; }
+  function leerLigas(){
+    var out = [];
+    try {
+      if (!(typeof BP_CLIENT_MODE!=='undefined' && BP_CLIENT_MODE)) saveToStorage();
+      var reg = JSON.parse(BPLS.getItem(LEAGUE_REGISTRY_KEY)||'{}');
+      (reg.ligas||[]).forEach(function(l){
+        var raw = BPLS.getItem(LS_BASE+'_lg_'+l.id); if (!raw) return;
+        var box; try { box = JSON.parse(raw); } catch(e){ return; }
+        var c = box.cfgData||{}; if (!/FEMENINA/.test(nk((c.torneo||'')+' '+(l.nombre||'')))) return;
+        var z = zonaDe((c.division||'')+' '+(l.nombre||'')); if (!z) return;
+        out.push({ id:l.id, nombre:l.nombre, zona:z, cfg:c, juegos:box.leagueGames||[] });
+      });
+    } catch(e){ console.warn('BPFem', e); }
+    // La liga abierta se toma de la memoria (más fresca que lo guardado, y única disponible en la app pública).
+    try {
+      var zc = zonaDe((cfgData.division||'')+' '+(cfgData.torneo||''));
+      if (zc && /FEMENINA/.test(nk((cfgData.torneo||'')+' '+(cfgData.division||'')))) {
+        var idc = (typeof currentLeagueId==='function') ? currentLeagueId() : '';
+        var viva = { id:idc, nombre:cfgData.division, zona:zc, cfg:cfgData, juegos:leagueGames||[] }, puesta = false;
+        out = out.map(function(l){ if (l.id===idc) { puesta = true; return viva; } return l; });
+        if (!puesta) out.push(viva);
+      }
+    } catch(e){}
+    return out.sort(function(a,b){ return a.zona<b.zona?-1:1; });
+  }
+  function torneoDe(L, etapa){
+    var ts = []; ((L.cfg.temporadas)||[]).forEach(function(t){ (t.torneos||[]).forEach(function(x){ ts.push(x); }); });
+    var ap = ts.filter(function(x){ return /APERTURA/.test(nk(x.nombre)); })[0] || ts[0];
+    if (etapa==='apertura') return ap || ts[0] || null;
+    return ts.filter(function(x){ return x!==ap && /LIGA|NACIONAL|CLAUSURA/.test(nk(x.nombre)); })[0] || ts.filter(function(x){ return x!==ap; })[0] || null;
+  }
+  function tabla(L, to){
+    var tm = {}; if (!to) return [];
+    var nombres = {}; (to.equipos||[]).forEach(function(e){ nombres[nk(e.nombre)] = e.nombre; });
+    Object.keys(nombres).forEach(function(k){ tm[k] = { k:k, n:nombres[k], pj:0, g:0, p:0, pf:0, pc:0 }; });
+    L.juegos.forEach(function(g){
+      if (!g || g.torneoId!==to.id || g.isPlayoff || esCuad(g)) return;
+      var a = nk(g.teamA), b = nk(g.teamB), sa = +g.scoreA||0, sb = +g.scoreB||0;
+      [[a,g.teamA,sa,sb],[b,g.teamB,sb,sa]].forEach(function(x){
+        var t = tm[x[0]] || (tm[x[0]] = { k:x[0], n:x[1], pj:0, g:0, p:0, pf:0, pc:0 });
+        t.pj++; t.pf+=x[2]; t.pc+=x[3]; if (x[2]>x[3]) t.g++; else t.p++;
+      });
+    });
+    return ordenar(Object.keys(tm).map(function(k){ var t = tm[k]; t.pct = t.pj? t.g/t.pj : 0; t.dif = t.pf-t.pc; t.zona = L.zona; return t; }));
+  }
+  function ordenar(a){ return a.sort(function(x,y){ return (y.pct-x.pct) || (y.dif-x.dif) || (y.pf-x.pf); }); }
+  function lim(n){ return String(n).replace(/\s*\([^)]*\)\s*/g,' ').trim(); }
+
+  function ov(){ try { return JSON.parse(localStorage.getItem(KOV)||'{}'); } catch(e){ return {}; } }
+  function setOv(o){ try { localStorage.setItem(KOV, JSON.stringify(o)); } catch(e){} }
+
+  function tablaHtml(tb, nClasif, extra){
+    var h = '<table style="width:100%;table-layout:fixed;border-collapse:collapse;font-size:11.5px"><colgroup><col style="width:22px"><col><col style="width:26px"><col style="width:22px"><col style="width:22px"><col style="width:38px"><col style="width:40px"></colgroup><tr style="color:var(--text3)"><th style="text-align:left;padding:2px 3px">#</th><th style="text-align:left;padding:2px 3px">Equipo</th><th>PJ</th><th>G</th><th>P</th><th>%</th><th>Dif</th></tr>';
+    tb.forEach(function(t,i){
+      var cl = i<nClasif, mark = extra && extra[t.k];
+      h += '<tr style="'+(cl?'background:rgba(0,200,83,.10);':'')+'border-top:1px solid var(--border)"><td style="padding:3px 5px">'+(i+1)+'</td><td style="padding:3px 3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(lim(t.n))+(mark?' <span style="font-size:9px;color:#c9a227">'+mark+'</span>':'')+'</td><td style="text-align:center">'+t.pj+'</td><td style="text-align:center">'+t.g+'</td><td style="text-align:center">'+t.p+'</td><td style="text-align:center">'+(t.pj?Math.round(t.pct*100)+'%':'–')+'</td><td style="text-align:center">'+(t.dif>0?'+':'')+t.dif+'</td></tr>';
+    });
+    return h+'</table>';
+  }
+
+  // Cuadrangulares: sede X = 1°X + rotación de posiciones (cada sede recibe un equipo de cada puesto).
+  function planCuad(tabs){
+    var orden = ['A','B','C'], plan = {};
+    var rot = { A:[['A',1],['B',2],['C',3],['A',4]], B:[['B',1],['C',2],['A',3],['B',4]], C:[['C',1],['A',2],['B',3],['C',4]] };
+    orden.forEach(function(s){ plan[s] = rot[s].map(function(x){ var t = (tabs[x[0]]||[])[x[1]-1]; return t ? t.k : ''; }); });
+    return plan;
+  }
+  function esCuad(g){ var t = nk((g.fase||'')+' '+(g.playoffPhase||'')+' '+(g.fname||'')); return /CUADRANGULAR/.test(t) && (/SEMI/.test(t) || !/FINAL/.test(t)); }
+  function tablaSede(equipos, ligas){
+    var tm = {}; equipos.forEach(function(k){ if (k) tm[k] = { k:k, n:k, pj:0, g:0, p:0, pf:0, pc:0 }; });
+    var vistos = {};
+    ligas.forEach(function(L){ L.juegos.forEach(function(g){
+      if (!g || !esCuad(g)) return; var kk = Object.keys(tm), fa = kk.filter(function(k){ return nq(k)===nq(g.teamA); })[0], fb = kk.filter(function(k){ return nq(k)===nq(g.teamB); })[0]; if (!fa || !fb) return; var a = fa, b = fb;
+      var id = a+'|'+b+'|'+g.scoreA+'|'+g.scoreB+'|'+(g.fecha||g.fname); if (vistos[id]) return; vistos[id] = 1;
+      var sa = +g.scoreA||0, sb = +g.scoreB||0;
+      [[a,sa,sb],[b,sb,sa]].forEach(function(x){ var t = tm[x[0]]; t.pj++; t.pf+=x[1]; t.pc+=x[2]; if (x[1]>x[2]) t.g++; else t.p++; });
+    }); });
+    return ordenar(Object.keys(tm).map(function(k){ var t = tm[k]; t.pct = t.pj? t.g/t.pj : 0; t.dif = t.pf-t.pc; return t; }));
+  }
+
+  function vistaApertura(ligas, soloCuad){
+    var tabs = {}, nom = {}, h = '';
+    ligas.forEach(function(L){ var to = torneoDe(L,'apertura'); tabs[L.zona] = tabla(L,to); tab_nom(nom, tabs[L.zona]); });
+    h += '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">';
+    ['A','B','C'].forEach(function(z){ var L = ligas.filter(function(l){return l.zona===z;})[0];
+      h += '<div><div style="font-weight:800;font-size:12px;margin-bottom:4px">Zona '+z+' <span style="color:var(--text3);font-weight:400">· '+esc(L?(L.cfg.division||L.nombre):'sin liga')+'</span></div>'+(tabs[z]&&tabs[z].length?tablaHtml(tabs[z],4):'<div style="font-size:11px;color:var(--text3)">Falta cargar.</div>')+'</div>'; });
+    h += '</div>';
+    if (soloCuad) h = '';
+    var SEDES = [
+      { id:'Centro', org:'El Talar', est:'Ciudad de Vicente López (Vicente López, Buenos Aires)', k:['TALAR','VELEZ','INSTITUTO','INDEPENDIENTE'],
+        p:[['VELEZ','INSTITUTO'],['TALAR','INDEPENDIENTE']], f:['Jue 10/12','Vie 11/12','Sáb 12/12'] },
+      { id:'Norte', org:'Tomás de Rocamora', est:'Julio César Paccagnella (Concepción del Uruguay, Entre Ríos)', k:['ROCAMORA','OBRAS','QUILMES','FERRO'],
+        p:[['OBRAS','QUILMES'],['ROCAMORA','FERRO']], f:['Dom 13/12','Lun 14/12','Mar 15/12'] },
+      { id:'Sur', org:'Boca Juniors', est:'Luis Conde (CABA)', k:['BOCA','HINDU','FLORIDA','SAN JOSE'],
+        p:[['HINDU','FLORIDA'],['BOCA','SAN JOSE']], f:['Dom 13/12','Lun 14/12','Mar 15/12'] }
+    ];
+    var nombres = {}; ['A','B','C'].forEach(function(z){ (tabs[z]||[]).forEach(function(t){ nombres[t.k] = lim(t.n); }); });
+    ligas.filter(function(l){ return l.zona==='Q'; }).forEach(function(L){ var to = torneoDe(L,'apertura'); ((to&&to.equipos)||[]).forEach(function(e){ if (!nombres[nk(e.nombre)]) nombres[nk(e.nombre)] = lim(e.nombre); }); });
+    var resolver = function(kw){ var ks = Object.keys(nombres).filter(function(k){ return k.indexOf(kw)>=0; }); return ks[0] || kw; };
+    var etq = function(k){ return nombres[k] || k; };
+    var todosJuegos = [];
+    ligas.forEach(function(L){ L.juegos.forEach(function(g){ if (g && esCuad(g)) todosJuegos.push(g); }); });
+    var vistos = {}, unicos = [];
+    todosJuegos.forEach(function(g){ var id = nk(g.teamA)+'|'+nk(g.teamB)+'|'+g.scoreA+'|'+g.scoreB+'|'+(g.fecha||g.fname); if (!vistos[id]) { vistos[id] = 1; unicos.push(g); } });
+    if (soloCuad) h = kpisCuad(unicos) + h;
+    // partido entre dos equipos (en cualquier orden): devuelve {a,b,sa,sb} o null
+    var buscar = function(x0, y0){ if (!x0 || !y0) return null; var r = null;
+      unicos.forEach(function(g){ var a = nq(g.teamA), b = nq(g.teamB); var x = nq(x0), y = nq(y0);
+        if (a===x && b===y) r = { a:x0, b:y0, sa:+g.scoreA||0, sb:+g.scoreB||0 };
+        else if (a===y && b===x) r = { a:x0, b:y0, sa:+g.scoreB||0, sb:+g.scoreA||0 }; });
+      return r; };
+    var gan = function(m){ return m ? (m.sa>m.sb ? m.a : m.b) : null; };
+    var per = function(m){ return m ? (m.sa>m.sb ? m.b : m.a) : null; };
+    h += '<div style="font-weight:800;font-size:13px;margin:18px 0 4px">Cuadrangulares semifinales</div><div style="font-size:10.5px;color:var(--text3);margin-bottom:8px">Armados según el reglamento. Los partidos se toman de los que estén cargados con el tipo <b>"Cuadrangular semifinal (Apertura)"</b> (en cualquiera de las ligas femeninas).</div>';
+    h += '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">';
+    var segundos = [], primeros = [], completos = 0, provis = [];
+    SEDES.forEach(function(S){
+      var ks = S.k.map(resolver), P1 = [ks[1],ks[2]], P2 = [ks[0],ks[3]];
+      var m1 = buscar(P1[0],P1[1]), m2 = buscar(P2[0],P2[1]);
+      var m3 = (m1&&m2) ? buscar(gan(m1), per(m2)) : null, m4 = (m1&&m2) ? buscar(gan(m2), per(m1)) : null;
+      var m5 = (m1&&m2) ? buscar(per(m1), per(m2)) : null, m6 = (m1&&m2) ? buscar(gan(m1), gan(m2)) : null;
+      var fila = function(n, dia, a, b, m){
+        var ta = a ? esc(etq(a)) : '<span style="color:var(--text3)">a definir</span>', tb = b ? esc(etq(b)) : '<span style="color:var(--text3)">a definir</span>';
+        var sc = m ? ' <b>'+m.sa+'–'+m.sb+'</b>' : '';
+        return '<div style="padding:3px 0;border-top:1px solid var(--border);font-size:11px"><span style="color:var(--text3)">P'+n+' · '+dia+'</span><br>'+ta+' <span style="color:var(--text3)">vs</span> '+tb+sc+'</div>'; };
+      h += '<div style="border:1px solid var(--border);border-radius:8px;padding:8px"><div style="font-weight:700;font-size:12px">Sede '+S.id+' · '+esc(S.org)+'</div><div style="font-size:10px;color:var(--text3);margin-bottom:6px">'+esc(S.est)+'</div>'
+        + fila(1,S.f[0],P1[0],P1[1],m1) + fila(2,S.f[0],P2[0],P2[1],m2)
+        + fila(3,S.f[1], m1&&m2?gan(m1):null, m1&&m2?per(m2):null, m3) + fila(4,S.f[1], m1&&m2?gan(m2):null, m1&&m2?per(m1):null, m4)
+        + fila(5,S.f[2], m1&&m2?per(m1):null, m1&&m2?per(m2):null, m5) + fila(6,S.f[2], m1&&m2?gan(m1):null, m1&&m2?gan(m2):null, m6);
+      var tb = tablaSede(ks, ligas); tb.forEach(function(t){ t.n = etq(t.k); });
+      tb.forEach(function(t){ t.pct = t.g; });
+      tb.sort(function(x,y){ return (y.g-x.g) || (y.dif-x.dif) || (y.pf-x.pf); });
+      if (tb.some(function(t){ return t.pj>0; })) {
+        h += '<div style="font-weight:700;font-size:11px;margin:8px 0 3px">Posiciones</div>'
+          + '<table style="width:100%;table-layout:fixed;border-collapse:collapse;font-size:11px"><colgroup><col style="width:18px"><col><col style="width:22px"><col style="width:22px"><col style="width:36px"></colgroup>'
+          + tb.map(function(t,i){ return '<tr style="'+(i===0?'background:rgba(0,200,83,.10);':'')+'border-top:1px solid var(--border)"><td>'+(i+1)+'</td><td style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(t.n)+'</td><td style="text-align:center">'+t.pj+'</td><td style="text-align:center">'+t.g+'</td><td style="text-align:center">'+(t.dif>0?'+':'')+t.dif+'</td></tr>'; }).join('') + '</table><div style="font-size:9.5px;color:var(--text3)">PJ · G · Dif</div>';
+        provis.push({ s:S.id, tb:tb });
+        if (tb.every(function(t){ return t.pj===3; })) { completos++; primeros.push(tb[0]); segundos.push(tb[1]); }
+      }
+      h += '</div>';
+    });
+    h += '</div>';
+    if (completos===3) {
+      segundos.sort(function(x,y){ return (y.g-x.g) || (y.dif-x.dif) || (y.pf-x.pf); });
+      var mj = segundos[0], empate = segundos[1] && segundos[1].g===mj.g && segundos[1].dif===mj.dif && segundos[1].pf===mj.pf;
+      h += '<div style="margin-top:12px;font-size:12.5px"><b>Cuadrangular Final</b>: '+primeros.map(function(t){ return esc(t.n); }).join(', ')+' y el mejor segundo, <b>'+esc(mj.n)+'</b> ('+mj.g+' G, '+(mj.dif>0?'+':'')+mj.dif+')'+(empate?' <span style="color:#c9a227">· empate total con otro segundo: define el sorteo</span>':'')+'.</div>';
+    } else if (soloCuad && provis.length) {
+      h += camino(provis, completos);
+    } else {
+      h += '<div style="margin-top:10px;font-size:11px;color:var(--text3)">El mejor segundo se define al terminar las 3 sedes (partidos ganados, diferencia de tantos, tantos a favor y sorteo).</div>';
+    }
+    return h;
+  }
+  function tab_nom(){}
+
+  function kpisCuad(juegos){
+    var n = juegos.length, pts = 0, mayor = null, cerrado = null;
+    juegos.forEach(function(g){ var sa = +g.scoreA||0, sb = +g.scoreB||0; pts += sa+sb; var d = Math.abs(sa-sb);
+      if (!mayor || d>mayor.d) mayor = { d:d, g:g }; if (!cerrado || d<cerrado.d) cerrado = { d:d, g:g }; });
+    var k = function(v,l){ return '<div style="flex:1;min-width:120px;border:1px solid var(--border);border-radius:8px;padding:8px 10px"><div style="font-size:20px;font-weight:900;line-height:1.1">'+v+'</div><div style="font-size:10.5px;color:var(--text3)">'+l+'</div></div>'; };
+    var pp = function(m){ return m ? esc(lim(m.g.teamA))+' '+m.g.scoreA+'–'+m.g.scoreB+' '+esc(lim(m.g.teamB)) : '–'; };
+    return '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">'
+      + k(n+' / 18','partidos jugados') + k(n? (Math.round(pts/n/2*10)/10) : '–','puntos por equipo por partido')
+      + '<div style="flex:2;min-width:220px;border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:11px"><div style="color:var(--text3);font-size:10.5px">Más abultado</div>'+pp(mayor)+'<div style="color:var(--text3);font-size:10.5px;margin-top:5px">Más ajustado</div>'+pp(cerrado)+'</div></div>';
+  }
+  function camino(provis, completos){
+    var segs = provis.map(function(p){ return { s:p.s, t:p.tb[1] }; }).filter(function(x){ return x.t && x.t.pj>0; });
+    segs.sort(function(x,y){ return (y.t.g-x.t.g) || (y.t.dif-x.t.dif) || (y.t.pf-x.t.pf); });
+    var h = '<div style="font-weight:800;font-size:13px;margin:18px 0 4px">Camino al Cuadrangular Final'+(completos<3?' <span style="font-size:10px;font-weight:400;color:#c9a227">· provisorio</span>':'')+'</div>';
+    h += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px"><div><div style="font-size:11px;color:var(--text3);margin-bottom:3px">Punteros de cada sede</div>'
+      + provis.map(function(p){ var t = p.tb[0]; return '<div style="padding:4px 0;border-top:1px solid var(--border);font-size:12px">Sede '+p.s+': <b>'+esc(t.n)+'</b> <span style="color:var(--text3)">'+t.g+'G · '+t.pj+'PJ · dif '+(t.dif>0?'+':'')+t.dif+'</span></div>'; }).join('')
+      + '</div><div><div style="font-size:11px;color:var(--text3);margin-bottom:3px">Pelea por el mejor segundo</div>'
+      + (segs.length ? segs.map(function(x,i){ return '<div style="padding:4px 0;border-top:1px solid var(--border);font-size:12px">'+(i===0?'🏅 ':'')+esc(x.t.n)+' <span style="color:var(--text3)">(sede '+x.s+') '+x.t.g+'G · dif '+(x.t.dif>0?'+':'')+x.t.dif+' · PF '+x.t.pf+'</span></div>'; }).join('') : '<div style="font-size:11px;color:var(--text3)">Aún sin datos.</div>')
+      + '</div></div>';
+    // gráfico: diferencia de puntos de los 12 equipos
+    var todos = []; provis.forEach(function(p){ p.tb.forEach(function(t){ if (t.pj>0) todos.push(t); }); });
+    if (todos.length) {
+      todos.sort(function(a,b){ return b.dif-a.dif; });
+      var max = Math.max.apply(null, todos.map(function(t){ return Math.abs(t.dif); })) || 1;
+      h += '<div style="font-weight:800;font-size:13px;margin:18px 0 6px">Diferencia de puntos</div>'
+        + todos.map(function(t){ var w = Math.round(Math.abs(t.dif)/max*50), pos = t.dif>=0;
+          return '<div style="display:flex;align-items:center;gap:8px;font-size:11px;margin:2px 0"><div style="width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(t.n)+'</div><div style="flex:1;display:flex;height:12px;position:relative"><div style="width:50%;display:flex;justify-content:flex-end">'+(pos?'':'<div style="width:'+(w*2)+'%;background:var(--red);border-radius:3px 0 0 3px"></div>')+'</div><div style="width:50%">'+(pos?'<div style="width:'+(w*2)+'%;background:var(--green);border-radius:0 3px 3px 0;height:100%"></div>':'')+'</div></div><div style="width:34px;text-align:right;color:var(--text3)">'+(t.dif>0?'+':'')+t.dif+'</div></div>'; }).join('');
+    }
+    return h;
+  }
+
+  // ── Inicio de la división Cuadrangulares: pantallazo de las 3 sedes ──
+  function esDivCuad(){ try { return /CUADRANGULAR/.test(nk(cfgData.division||'')); } catch(e){ return false; } }
+  function pintarInicioCuad(){
+    var v = document.getElementById('v-home'); if (!v) return;
+    var prev = document.getElementById('home-cuad'); if (prev) prev.remove();
+    var hijos = Array.prototype.slice.call(v.children);
+    if (!esDivCuad()) { hijos.forEach(function(c){ if (c.getAttribute('data-bpcuad')) { c.style.display = ''; c.removeAttribute('data-bpcuad'); } }); return; }
+    hijos.forEach(function(c, i){ if (i>0 && c.id!=='home-cuad') { if (c.style.display!=='none' || c.getAttribute('data-bpcuad')) { c.setAttribute('data-bpcuad','1'); c.style.display = 'none'; } } });
+    var d = document.createElement('div'); d.id = 'home-cuad';
+    d.innerHTML = vistaApertura(leerLigas(), true)
+      + '<div style="margin-top:14px"><button class="btn btn-sm" onclick="BPFem.abrir()">🇦🇷 Ver toda la fase nacional</button></div>';
+    if (hijos[0] && hijos[0].nextSibling) v.insertBefore(d, hijos[0].nextSibling); else v.appendChild(d);
+  }
+  var _rh = window.rHome;
+  if (typeof _rh==='function') window.rHome = rHome = function(){ var r; try { r = _rh.apply(this, arguments); } catch(e){ console.warn(e); } try { pintarInicioCuad(); } catch(e){ console.warn('inicio cuad', e); } return r; };
+
+
+  function vistaLiga(ligas){
+    var tabs = {}, h = '';
+    ligas.forEach(function(L){ tabs[L.zona] = tabla(L, torneoDe(L,'liga')); });
+    var q = [], sextos = [];
+    ['A','B','C'].forEach(function(z){ (tabs[z]||[]).forEach(function(t,i){ if (i<5) q.push(t); else if (i===5) sextos.push(t); }); });
+    var mejor6 = sextos.length ? ordenar(sextos.slice())[0] : null; if (mejor6) q.push(mejor6);
+    var extra = {}; if (mejor6) extra[mejor6.k] = 'mejor 6°';
+    h += '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">';
+    ['A','B','C'].forEach(function(z){ h += '<div><div style="font-weight:800;font-size:12px;margin-bottom:4px">Zona '+z+'</div>'+(tabs[z]&&tabs[z].length?tablaHtml(tabs[z],5,extra):'<div style="font-size:11px;color:var(--text3)">Falta cargar el torneo de la Liga Nacional en esta zona.</div>')+'</div>'; });
+    h += '</div>';
+    var rank = ordenar(q.slice());
+    h += '<div style="font-weight:800;font-size:13px;margin:18px 0 4px">Clasificados ('+rank.length+'/16) ordenados por % de victorias</div>';
+    h += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:4px;font-size:11.5px;margin-bottom:12px">'+rank.map(function(t,i){ return '<div style="border:1px solid var(--border);border-radius:6px;padding:4px 7px">'+(i+1)+'. '+esc(lim(t.n))+' <span style="color:var(--text3)">'+t.zona+' · '+Math.round(t.pct*100)+'%</span></div>'; }).join('')+'</div>';
+    h += '<div style="font-weight:800;font-size:13px;margin:6px 0 4px">Octavos de final</div>';
+    var nm = function(i){ return rank[i] ? esc(lim(rank[i].n)) : '<span style="color:var(--text3)">'+(i+1)+'° (a definir)</span>'; };
+    h += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:6px;font-size:11.5px">';
+    for (var i=0;i<8;i++) h += '<div style="border:1px solid var(--border);border-radius:6px;padding:5px 8px"><span style="color:var(--text3)">O'+(i+1)+'</span> '+nm(i)+' <span style="color:var(--text3)">vs</span> '+nm(15-i)+'</div>';
+    h += '</div><div style="font-size:10.5px;color:var(--text3);margin-top:8px">Cuartos: O1×O8, O4×O5, O2×O7, O3×O6 (por posición del cuadro). Semifinales y final siguen el mismo orden.</div>';
+    return h;
+  }
+
+  function abrir(){
+    var prev = document.getElementById('bp-fem-modal'); if (prev) prev.remove();
+    var ligas = leerLigas(), bg = document.createElement('div'); bg.id = 'bp-fem-modal';
+    bg.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:99998;display:flex;align-items:center;justify-content:center;padding:14px';
+    bg.onclick = function(e){ if (e.target===bg) bg.remove(); };
+    var cuerpo = !ligas.length ? '<div style="font-size:12px;color:var(--text3)">No encontré ligas femeninas (Conferencia Norte / Centro / Sur) en este navegador.</div>' : (st.etapa==='apertura' ? vistaApertura(ligas) : vistaLiga(ligas));
+    var tab = function(k,l){ return '<button class="btn btn-sm" style="'+(st.etapa===k?'border-color:var(--green);color:var(--green)':'')+'" onclick="BPFem.etapa(\''+k+'\')">'+l+'</button>'; };
+    bg.innerHTML = '<div style="background:var(--bg2,#1a1a1a);color:var(--text,#fff);border:1px solid var(--border2,#444);border-radius:12px;max-width:940px;width:100%;max-height:90vh;overflow:auto;padding:18px">'
+      + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><div style="font-size:16px;font-weight:800">🏆 Liga Femenina 2026/27 · fase nacional</div><button class="btn btn-sm" onclick="document.getElementById(\'bp-fem-modal\').remove()">✕</button></div>'
+      + '<div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;align-items:center">'+tab('apertura','Torneo Apertura')+tab('liga','Liga Nacional')+((ligas.length && !existeCuad() && !(typeof BP_CLIENT_MODE!=='undefined' && BP_CLIENT_MODE)) ? '<button class="btn btn-sm" style="margin-left:auto" onclick="BPFem.crearDivision()">➕ Crear división Cuadrangulares</button>' : '')+'</div>'+cuerpo+'</div>';
+    document.body.appendChild(bg);
+  }
+  function etapa(k){ st.etapa = k; abrir(); }
+  function setCuad(s,i,k){ var o = ov(); o.cuad = o.cuad || {}; var tabs = {}; leerLigas().forEach(function(L){ tabs[L.zona] = tabla(L, torneoDe(L,'apertura')); });
+    var base = (o.cuad[s] && o.cuad[s].length===4) ? o.cuad[s].slice() : planCuad(tabs)[s]; base[i] = k; o.cuad[s] = base; setOv(o); abrir(); }
+
+  function botonNav(){
+    if (document.getElementById('nav-fem')) return;
+    var ref = document.getElementById('nav-torneo'); if (!ref) return;
+    var b = document.createElement('button'); b.className = 'nav-btn'; b.id = 'nav-fem'; b.style.display = 'none';
+    b.onclick = function(){ abrir(); }; b.innerHTML = '<span class="nav-icon">🇦🇷</span><span>Fase nacional</span>';
+    ref.parentNode.insertBefore(b, ref.nextSibling);
+  }
+  function actualizarBoton(){
+    botonNav(); var b = document.getElementById('nav-fem'); if (!b) return;
+    var ok = false; try { ok = /FEMENINA/.test(nk((cfgData.torneo||'')+' '+(cfgData.division||''))); } catch(e){}
+    b.style.display = ok ? '' : 'none';
+  }
+  setInterval(actualizarBoton, 1500); setTimeout(actualizarBoton, 300);
+
+  // ── División "Cuadrangulares": una liga más dentro de Liga Femenina con los 12 equipos ──
+  var SEDES_KW = ['TALAR','VELEZ','INSTITUTO','INDEPENDIENTE','ROCAMORA','OBRAS','QUILMES','FERRO','BOCA','HINDU','FLORIDA','SAN JOSE'];
+  function repararPublicacion(){
+    try {
+      var reg = JSON.parse(BPLS.getItem(LEAGUE_REGISTRY_KEY)||'{}'), idAct = (typeof currentLeagueId==='function') ? currentLeagueId() : '';
+      (reg.ligas||[]).forEach(function(l){
+        var key = LS_BASE+'_lg_'+l.id, raw = BPLS.getItem(key); if (!raw) return;
+        var box; try { box = JSON.parse(raw); } catch(e){ return; }
+        var c = box.cfgData; if (!c || !/CUADRANGULAR/.test(nk(c.division||''))) return;
+        if (c.publicLigaId === 'liga-femenina-cuadrangulares') return;
+        c.publicLigaId = 'liga-femenina-cuadrangulares'; c.publicGrupo = c.publicGrupo || 'Liga Femenina'; c.publicOrden = 4; c.publicVisible = true;
+        ['publicOcultar','publicVip','publicPlayoffs','publicReservado'].forEach(function(k){ delete c[k]; });
+        if (l.id===idAct) { try { cfgData.publicLigaId = c.publicLigaId; cfgData.publicGrupo = c.publicGrupo; cfgData.publicOrden = 4; cfgData.publicVisible = true; ['publicOcultar','publicVip','publicPlayoffs','publicReservado'].forEach(function(k){ delete cfgData[k]; }); saveToStorage(); return; } catch(e){} }
+        BPLS.setItem(key, JSON.stringify(box));
+      });
+    } catch(e){ console.warn('reparar publicación', e); }
+  }
+  if (!(typeof BP_CLIENT_MODE!=='undefined' && BP_CLIENT_MODE)) { setTimeout(repararPublicacion, 800); setInterval(repararPublicacion, 20000); }
+  function existeCuad(){ return leerLigas().some(function(l){ return l.zona==='Q'; }); }
+  function crearDivision(){
+    if (typeof BP_CLIENT_MODE!=='undefined' && BP_CLIENT_MODE) return;
+    var ligas = leerLigas().filter(function(l){ return l.zona!=='Q'; });
+    if (!ligas.length) { alert('No encontré las zonas de la Liga Femenina.'); return; }
+    if (existeCuad()) { alert('Ya existe la división Cuadrangulares.'); return; }
+    var nombres = {}, logos = {}, equipos = [];
+    ligas.forEach(function(L){
+      Object.assign(logos, L.cfg.teamLogos||{});
+      var to = torneoDe(L,'apertura'); ((to&&to.equipos)||[]).forEach(function(e){ nombres[nk(e.nombre)] = e; });
+    });
+    SEDES_KW.forEach(function(kw){ var k = Object.keys(nombres).filter(function(x){ return x.indexOf(kw)>=0; })[0]; if (k) equipos.push({ nombre:nombres[k].nombre, abbr:nombres[k].abbr||'' }); });
+    if (equipos.length<12 && !confirm('Solo encontré '+equipos.length+' de los 12 equipos. ¿Crear igual?')) return;
+    var cfg = JSON.parse(JSON.stringify(ligas[0].cfg));
+    cfg.division = 'Cuadrangulares';
+    cfg.publicLigaId = 'liga-femenina-cuadrangulares'; cfg.publicGrupo = cfg.publicGrupo || 'Liga Femenina'; cfg.publicOrden = 4; cfg.publicVisible = true;
+    ['publicOcultar','publicVip','publicPlayoffs','publicReservado'].forEach(function(k){ delete cfg[k]; });
+    cfg.teamLogos = logos;
+    ['playoffsPorTorneo','fixtureOficial','desempateManual','planes','dorsales','teamRosters','fotosVistos'].forEach(function(k){ if (k in cfg) cfg[k] = (Array.isArray(cfg[k])?[]:{}); });
+    var temp = (cfg.temporadas||[])[0]; if (!temp) { alert('Estructura inesperada.'); return; }
+    var base = JSON.parse(JSON.stringify((temp.torneos||[])[0]||{}));
+    base.id = 't1'; base.nombre = 'Torneo Apertura'; base.tipo = 'regular'; base.arrastrePct = 0; base.arrastreDe = null; delete base.regularCerrada;
+    base.equipos = equipos;
+    base.formato = { equipos:12, fechas:3, ruedas:1, zonasClasif:[{desde:1,hasta:1,destino:'playoffs'},{desde:2,hasta:12,destino:'vacaciones'}], series:(base.formato&&base.formato.series)||{playin:3,cuartos:3,semis:3,final:3,playout:3} };
+    temp.torneos = [base]; cfg.torneoActivo = 't1'; cfg.temporadas = [temp];
+    if (Array.isArray(cfg.teams)) cfg.teams = equipos.map(function(e){ return e.nombre; });
+    var id = genLeagueId(), nombre = (cfg.torneo||'Liga Femenina')+' · Cuadrangulares';
+    saveToStorage();
+    leagueRegistry.ligas.push({ id:id, nombre:nombre }); saveLeagueRegistry();
+    BPLS.setItem(LS_BASE+'_lg_'+id, JSON.stringify({ cfgData:cfg, leagueGames:[], extraGames:[], pbpStore:{}, accData:{}, shotMapStore:{}, savedAt:new Date().toISOString() }));
+    var m = document.getElementById('bp-fem-modal'); if (m) m.remove();
+    switchLeague(id);
+    setTimeout(function(){ try { if (typeof renderLeagueSwitcher==='function') renderLeagueSwitcher(); } catch(e){} alert('✓ Creé la división "Cuadrangulares" con los 12 equipos.\nPara cargar partidos: elegí esa división y, en "Tipo de partido", "Cuadrangular semifinal (Apertura)".'); }, 600);
+  }
+
+  // ── En ligas femeninas: el Playoffs de 4 rondas y "Avanzar a siguiente etapa" no aplican al reglamento ──
+  function esFem(){ try { return /FEMENINA/.test(nk((cfgData.torneo||'')+' '+(cfgData.division||''))); } catch(e){ return false; } }
+  function esApertura(){ try { var t = getActiveTorneo(); return !!t && /APERTURA/.test(nk(t.nombre)); } catch(e){ return false; } }
+  var _rae = window.renderAvanzarEtapa;
+  if (typeof _rae==='function') window.renderAvanzarEtapa = renderAvanzarEtapa = function(){
+    if (!esFem()) return _rae.apply(this, arguments);
+    return '<div style="margin-top:18px;padding-top:14px;border-top:1px dashed var(--border2);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><div style="font-size:11px;color:var(--text3);flex:1;min-width:200px">Las etapas siguientes (cuadrangulares, Liga Nacional y playoffs) siguen el reglamento y se arman solas con las tres zonas.</div><button class="btn btn-sm" onclick="BPFem.abrir()" style="background:var(--green);color:#000;border:none;font-weight:700;white-space:nowrap">🇦🇷 Ver fase nacional</button></div>';
+  };
+  function pulirTorneo(){
+    var tabP = document.getElementById('torneo-tab-play'); if (!tabP) return;
+    var fem = esFem();
+    tabP.style.display = fem ? 'none' : '';
+    var mi = document.getElementById('torneo-tab-fem');
+    if (fem && !mi) { mi = document.createElement('button'); mi.className = 'tab'; mi.id = 'torneo-tab-fem'; mi.textContent = '🇦🇷 Fase nacional'; mi.onclick = function(){ abrir(); }; tabP.parentNode.insertBefore(mi, tabP.nextSibling); }
+    if (mi) mi.style.display = fem ? '' : 'none';
+    if (fem && typeof torneoTabMode!=='undefined' && torneoTabMode==='playoffs' && typeof setTorneoTab==='function') setTorneoTab('tabla');
+    // En el Apertura los 4 primeros van a cuadrangulares, no a playoffs.
+    if (fem && esApertura()) {
+      var raiz = document.getElementById('torneo-content-tabla') || document.getElementById('torneo-tabla-leyenda');
+      [document.getElementById('torneo-content-tabla'), document.getElementById('torneo-tabla-leyenda')].forEach(function(r){
+        if (!r) return; var w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT), n, lst = [];
+        while ((n = w.nextNode())) if (/\bPlayoffs\b/.test(n.nodeValue)) lst.push(n);
+        lst.forEach(function(x){ x.nodeValue = x.nodeValue.replace(/\bPlayoffs\b/g, 'Cuadrangular'); });
+      });
+    }
+  }
+  var _rtt = window.rTorneoTabla;
+  if (typeof _rtt==='function') window.rTorneoTabla = rTorneoTabla = function(){ var r = _rtt.apply(this, arguments); try { pulirTorneo(); } catch(e){} return r; };
+  setInterval(function(){ try { pulirTorneo(); } catch(e){} }, 1500);
+  return { crearDivision:crearDivision, abrir:abrir, etapa:etapa, setCuad:setCuad, _leer:leerLigas, _tabla:tabla, _torneo:torneoDe };
 })();
 </script>
 </body>
