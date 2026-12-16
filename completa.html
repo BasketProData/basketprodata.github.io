@@ -63,7 +63,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   --red:#ff4444;--orange:#ff9800;--radius:8px;
 }
 body{background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,sans-serif;font-size:13px}
-.app{display:flex;flex-direction:column;height:100vh;overflow:hidden}
+.app{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden}
 /* TOPBAR */
 .topbar{background:var(--black);border-bottom:1px solid var(--green3);padding:10px 20px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;flex-shrink:0}
 .logo{display:flex;align-items:center;gap:10px}
@@ -40118,7 +40118,7 @@ window.bpGuardia = function(){
   }
   function aplicar() {
     var b = document.getElementById('torneo-tab-play'), h = hay();
-    if (b) b.style.display = h ? '' : 'none';
+    if (b) { var dv = h ? '' : 'none'; if (b.style.display !== dv) b.style.display = dv; }
     if (!h && typeof torneoTabMode !== 'undefined' && torneoTabMode === 'playoffs' && typeof setTorneoTab === 'function') { try { setTorneoTab('tabla'); } catch (e) {} }
   }
   setInterval(aplicar, 700);
@@ -41924,7 +41924,9 @@ window.BPFem = (function(){
   function pulirTorneo(){
     var tabP = document.getElementById('torneo-tab-play'); if (!tabP) return;
     var fem = esFem();
-    tabP.style.display = fem ? 'none' : '';
+    /* Solo se oculta en femenina y se restaura únicamente lo que ocultamos acá; si no, pelea con la regla del modo público (mostrar Playoffs solo si hay) y la fila de pestañas parpadea. */
+    if (fem) { if (tabP.style.display !== 'none') tabP.style.display = 'none'; tabP.setAttribute('data-bp-fem','1'); }
+    else if (tabP.getAttribute('data-bp-fem')) { tabP.style.display = ''; tabP.removeAttribute('data-bp-fem'); }
     var mi = document.getElementById('torneo-tab-fem');
     if (fem && !mi) { mi = document.createElement('button'); mi.className = 'tab'; mi.id = 'torneo-tab-fem'; mi.textContent = '🇦🇷 Fase nacional'; mi.onclick = function(){ abrir(); }; tabP.parentNode.insertBefore(mi, tabP.nextSibling); }
     if (mi) mi.style.display = fem ? '' : 'none';
@@ -42192,7 +42194,7 @@ window.BPPPP = (function(){
   var esc = function(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); };
   var nk = function(s){ return String(s||'').replace(/^\s*\d+[°ºª]\s*/,'').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,' ').trim(); };
   var lab = function(s){ return String(s||'').replace(/^\s*\d+[°ºª]\s*/,'').trim(); };
-  var st = { zona:'todas', vista:'res', orden:'prom', dir:1 };
+  var st = { zona:'todas', vista:'res', orden:'prom', dir:1, lado:'of' };
   var cache = {}, ultimo = null;
 
   /* ── Núcleo: posesiones con origen. Devuelve [{eq,origen,pts,oreb,s,q,dif}] ── */
@@ -42205,15 +42207,16 @@ function posesiones(eventos, durCuarto){
   const opp=q=>q==='local'?'visitante':'local';
   const out=[]; const org={local:'inicio',visitante:'inicio'}; const cur={local:null,visitante:null};
   const sc={local:0,visitante:0};
-  const nuevo=(eq,s,q)=>cur[eq]||(cur[eq]={eq,origen:org[eq],pts:0,oreb:0,s,q,dif:sc[eq]-sc[opp(eq)]});
+  const orgT={local:0,visitante:0};
+  const nuevo=(eq,s,q)=>cur[eq]||(cur[eq]={eq,origen:org[eq],pts:0,oreb:0,s,q,t0:orgT[eq],dif:sc[eq]-sc[opp(eq)]});
   const sumar=(c,p)=>{c.pts+=p;sc[c.eq]+=p;};
-  const cerrar=(eq,nextOrg)=>{ if(cur[eq]){out.push(cur[eq]);cur[eq]=null;} org[opp(eq)]=nextOrg; };
+  let sNow=0; const cerrar=(eq,nextOrg)=>{ if(cur[eq]){cur[eq].t1=sNow;out.push(cur[eq]);cur[eq]=null;} org[opp(eq)]=nextOrg; orgT[opp(eq)]=sNow; };
   let ultimoFG=null; // {pos,s,eq} para and-one
   for(let i=0;i<ev.length;i++){
-    const {e,s}=ev[i], t=e.tipo, eq=e.equipo, q=e.cuarto||1;
+    const {e,s}=ev[i], t=e.tipo, eq=e.equipo, q=e.cuarto||1; sNow=s;
     if(t==='RECUPERACION'){ continue; }
     if(t==='REBOTE-DEFENSIVO'){ continue; }
-    if(t==='REBOTE-OFENSIVO'){ const c=nuevo(eq,s,q); c.oreb++; continue; }
+    if(t==='REBOTE-OFENSIVO'){ const c=nuevo(eq,s,q); c.oreb++; c.t0=s; continue; }
     if(/^CANASTA-[23]P$/.test(t)){ const c=nuevo(eq,s,q); sumar(c,t==='CANASTA-3P'?3:2); ultimoFG={c,s,eq}; cerrar(eq,'canasta'); continue; }
     if(/^TIRO[23]-FALLADO$/.test(t)){ const c=nuevo(eq,s,q);
       // ¿rebote ofensivo propio a continuación?
@@ -42264,6 +42267,7 @@ function posesiones(eventos, durCuarto){
     ],
     cua: [1,2,3,4].map(function(q){ return { k:'q'+q, l:'Q'+q+' PPP', t:'PPP en el cuarto '+q, d:2, hi:true, min:20, f:function(e){ var o=e.qo[q]; return o&&o.n>=20? o.pts/o.n : NaN; }, n:function(e){ return (e.qo[q]||{}).n||0; } }; })
          .concat([1,2,3,4].map(function(q){ return { k:'qr'+q, l:'Q'+q+' rec.', t:'PPP recibido en el cuarto '+q+' (menos es mejor)', d:2, hi:false, min:20, f:function(e){ var o=e.qd[q]; return o&&o.n>=20? o.pts/o.n : NaN; }, n:function(e){ return (e.qd[q]||{}).n||0; } }; })),
+    tie: null,
     clu: [
       { k:'cn', l:'Pos. clutch', t:'Posesiones propias en clutch (últimos 5 min con diferencia ≤ 5). Informativo', d:0, hi:true, neutro:true, f:function(e){ return e.cl.n; } },
       { k:'cp', l:'PPP clutch', t:'Puntos por posesión en clutch', d:2, hi:true, min:8, f:function(e){ return e.cl.n>=8 ? e.cl.pts/e.cl.n : NaN; }, n:function(e){ return e.cl.n; } },
@@ -42271,7 +42275,11 @@ function posesiones(eventos, durCuarto){
       { k:'cd', l:'DIF clutch', t:'PPP − PPP recibido en clutch', d:2, hi:true, sign:true, min:8, f:function(e){ return (e.cl.n>=8&&e.clR.n>=8) ? e.cl.pts/e.cl.n - e.clR.pts/e.clR.n : NaN; } }
     ]
   };
-  var VN = [['res','Resumen'],['ata','Ataque por origen'],['def','Defensa por origen'],['cua','Por cuarto'],['clu','Clutch']];
+  var VN = [['res','Resumen'],['ata','Ataque por origen'],['def','Defensa por origen'],['tie','Por tiempo'],['cua','Por cuarto'],['clu','Clutch']];
+  var FR = [['0–6 s','Ataque rápido'],['6–12 s','Transición'],['12–18 s','Juego de set'],['18–24 s','Set largo'],['+24 s','Reloj detenido']];
+  function metsTiempo(){ var of = st.lado==='of'; return FR.map(function(f,i){ return { k:'tt'+i, l:f[0]+' · '+['rápido','transición','set','set largo','detenido'][i], t:f[1]+': '+(of?'PPP de tu ataque':'PPP que recibís (menos es mejor)')+' en posesiones que terminan en esa franja del reloj de posesión (estimado). El reloj de posesión se infiere desde el evento que origina la jugada; en +24 s hay reloj detenido y no es una franja de juego.', d:2, hi:of, min:15, neutro:i===4,
+    f:function(e){ var o = (of?e.tt:e.ttR)[i]; return o && o.n>=15 ? o.pts/o.n : NaN; }, n:function(e){ return ((of?e.tt:e.ttR)[i]||{}).n||0; },
+    sub:function(e){ var a = of?e.tt:e.ttR, tot = 0; a.forEach(function(x){ tot += x.n; }); return tot ? Math.round(100*(a[i].n||0)/tot)+'% de las pos.' : ''; } }; }); }
 
   /* ── Datos ── */
   function leerEventos(pbp, gid){
@@ -42299,7 +42307,7 @@ function posesiones(eventos, durCuarto){
     } catch(e){ console.warn('BPPPP', e); }
     return out;
   }
-  function nuevoEq(k, n, L){ return { k:k, n:lab(n), g:0, gp:0, npos:0, nposR:0, pts:0, ptsR:0, o2:0, of:{}, df:{}, qo:{}, qd:{}, cl:{n:0,pts:0}, clR:{n:0,pts:0}, zona:L.zona, lid:L.id }; }
+  function nuevoEq(k, n, L){ return { tt:[{n:0,pts:0},{n:0,pts:0},{n:0,pts:0},{n:0,pts:0},{n:0,pts:0}], ttR:[{n:0,pts:0},{n:0,pts:0},{n:0,pts:0},{n:0,pts:0},{n:0,pts:0}], k:k, n:lab(n), g:0, gp:0, npos:0, nposR:0, pts:0, ptsR:0, o2:0, of:{}, df:{}, qo:{}, qd:{}, cl:{n:0,pts:0}, clR:{n:0,pts:0}, zona:L.zona, lid:L.id }; }
   function acum(m, k, p){ var o = m[k] || (m[k] = {n:0,pts:0}); o.n++; o.pts += p; }
   function equiposDe(L){
     var cfg = L.cfg, activo = cfg.torneoActivo, anio = cfg.temporadaActiva, tm = {}, vistos = {};
@@ -42312,7 +42320,7 @@ function posesiones(eventos, durCuarto){
       var ea = tm[a] || (tm[a] = nuevoEq(a, g.teamA, L)), eb = tm[b] || (tm[b] = nuevoEq(b, g.teamB, L));
       ea.g++; eb.g++;
       var gid = _gameId(g.fname), ent = L.pbp[gid]; if (!ent) return;
-      var ck = L.id+'|'+gid+'|'+(ent.nEventos||0), P = cache[ck];
+      var ck = 'v2|'+L.id+'|'+gid+'|'+(ent.nEventos||0), P = cache[ck];
       if (!P) {
         var ev = leerEventos(L.pbp, gid); if (!ev || !ev.length) return;
         var dur = (ent.a && ent.a.durCuarto) || 10, nq = 4; ev.forEach(function(e){ if ((e.cuarto||1)>nq) nq = e.cuarto; });
@@ -42323,6 +42331,7 @@ function posesiones(eventos, durCuarto){
         var own = p.eq==='local' ? ea : eb, riv = p.eq==='local' ? eb : ea;
         own.npos++; riv.nposR++; own.pts += p.pts; riv.ptsR += p.pts; if (p.oreb) own.o2++;
         acum(own.of, p.origen, p.pts); acum(riv.df, p.origen, p.pts);
+        if (p.t1!=null && p.t0!=null && p.t1>=p.t0) { var dt = p.t1-p.t0, bi = dt<6?0:dt<12?1:dt<18?2:dt<24?3:4; own.tt[bi].n++; own.tt[bi].pts += p.pts; riv.ttR[bi].n++; riv.ttR[bi].pts += p.pts; }
         var q = Math.min(p.q||1, 4); acum(own.qo, q, p.pts); acum(riv.qd, q, p.pts);
         if (p.s >= P.tot-300 && Math.abs(p.dif) <= 5) { own.cl.n++; own.cl.pts += p.pts; riv.clR.n++; riv.clR.pts += p.pts; }
       });
@@ -42363,11 +42372,12 @@ function posesiones(eventos, durCuarto){
     var ligas = ligasHermanas(), zonas = ligas.map(function(l){ return l.zona; });
     if (st.zona!=='todas' && zonas.indexOf(st.zona)<0) st.zona = 'todas';
     var todos = []; ligas.forEach(function(L){ if (st.zona==='todas' || L.zona===st.zona) todos = todos.concat(equiposDe(L)); });
-    var mets = V[st.vista];
+    var mets = st.vista==='tie' ? metsTiempo() : V[st.vista];
     var h = '<div class="card" style="margin-bottom:10px"><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:8px">'
       + '<div style="font-weight:800;font-size:14px">⚡ Puntos por posesión (PPP)</div>'
       + (ligas.length>1 ? '<label style="font-size:11px;color:var(--text3)">Zona <select onchange="BPPPP.set(\'zona\',this.value)" style="margin-left:4px;padding:4px 8px;background:var(--bg3);border:1px solid var(--border2);border-radius:6px;color:var(--text);font-size:12px"><option value="todas"'+(st.zona==='todas'?' selected':'')+'>Todas juntas</option>'+zonas.map(function(z){ return '<option value="'+esc(z)+'"'+(st.zona===z?' selected':'')+'>'+esc(z)+'</option>'; }).join('')+'</select></label>' : '')
       + '<div style="display:flex;gap:4px;flex-wrap:wrap">'+VN.map(function(x){ return '<button class="btn btn-sm" style="'+(st.vista===x[0]?'border-color:var(--green);color:var(--green)':'')+'" onclick="BPPPP.set(\'vista\',\''+x[0]+'\')">'+x[1]+'</button>'; }).join('')+'</div></div>';
+    if (st.vista==='tie') h += '<div style="display:flex;gap:4px;margin:8px 0">' + [['of','Tu ataque'],['df','Lo que recibís']].map(function(x){ return '<button class="btn btn-sm" style="'+(st.lado===x[0]?'border-color:var(--green);color:var(--green)':'')+'" onclick="BPPPP.set(\'lado\',\''+x[0]+'\')">'+x[1]+'</button>'; }).join('') + '</div>';
     if (todos.length<2) { el.innerHTML = h + '<div style="font-size:12px;color:var(--text3);padding:14px 4px">Hace falta play-by-play cargado de partidos de fase regular de al menos 2 equipos.</div></div>'; return; }
     rankear(todos, mets);
     var key = st.orden, mm = mets.filter(function(m){ return m.k===key; })[0];
@@ -42398,7 +42408,7 @@ function posesiones(eventos, durCuarto){
             + '<td style="padding:4px 6px;text-align:center;color:'+(e.gp<e.g?'var(--text3)':'inherit')+'">'+e.gp+'/'+e.g+'</td>'
             + '<td style="padding:4px 6px;text-align:center;font-weight:700">'+(isFinite(e.prom)?(1+e.prom/100*(todos.length-1)).toFixed(1):'—')+'</td>'
             + mets.map(function(m){ var r = e['r_'+m.k], v = e['v_'+m.k]; var tt = m.n ? ' title="'+m.n(e)+' posesiones"' : '';
-                return '<td'+tt+' style="padding:3px 6px;text-align:center;background:'+(m.neutro||r==null?'transparent':colorRank(r,m._N))+';line-height:1.15;'+(r==null&&!m.neutro?'color:var(--text3)':'')+'">'+fmt(m, v)+(m.neutro||r==null?'':'<div style="font-size:9px;color:var(--text3)">'+r+'º</div>')+'</td>'; }).join('')
+                return '<td'+tt+' style="padding:3px 6px;text-align:center;background:'+(m.neutro||r==null?'transparent':colorRank(r,m._N))+';line-height:1.15;'+(r==null&&!m.neutro?'color:var(--text3)':'')+'">'+fmt(m, v)+(m.neutro||r==null?(m.sub?'<div style="font-size:9px;color:var(--text3)">'+m.sub(e)+'</div>':''):'<div style="font-size:9px;color:var(--text3)">'+r+'º'+(m.sub?' · '+m.sub(e):'')+'</div>')+'</td>'; }).join('')
             + '</tr>';
         }).join('')
       + '</tbody></table></div>' + BPExtra.barra('ppp') + '</div>';
@@ -42423,7 +42433,7 @@ function posesiones(eventos, durCuarto){
     return { eq:yo, liga:liga, rank:rank, N:todos.length };
   }
 
-  function set(k, v){ st[k] = v; if (k==='vista') { st.orden = 'prom'; st.dir = 1; } render(); }
+  function set(k, v){ st[k] = v; if (k==='vista' || k==='lado') { st.orden = 'prom'; st.dir = 1; } render(); }
   function orden(k){ if (st.orden===k) st.dir = -st.dir; else { st.orden = k; st.dir = 1; } render(); }
 
   function montar(){
@@ -42613,5 +42623,19 @@ window.BPEqRank = (function(){
   return { set:function(c){ cat = c; render(); }, toggle:function(){ abierto = !abierto; render(); }, render:render };
 })();
 </script>
+<style id="bp-qa-v124">
+/* v124 · celular: el botón Guía tapaba el menú inferior; el rival y las listas largas se cortaban por la derecha */
+@media (max-width:820px){
+ #bp-guia-btn{bottom:calc(82px + env(safe-area-inset-bottom,0px))!important}
+ #pre-content > .card:first-child > div{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)!important;gap:8px!important}
+ #pre-vm-abbr,#pre-rival-name{font-size:clamp(15px,5vw,24px)!important;overflow-wrap:break-word;line-height:1.1}
+ .glosario span{white-space:normal;overflow-wrap:anywhere}
+ #torneo-content-ppp table,#torneo-content-rankeq table{font-size:11.5px!important}
+ #torneo-content-ppp td:nth-child(2),#torneo-content-rankeq td:nth-child(2){max-width:118px;overflow:hidden;text-overflow:ellipsis}
+ #torneo-content-ppp td:nth-child(2) img,#torneo-content-rankeq td:nth-child(2) img{width:15px!important;height:15px!important;margin-right:4px!important}
+}
+#bp-cg-bar .cg-falta{display:flex;flex-wrap:wrap;gap:4px 10px}
+#bp-cg-bar .cg-falta a{white-space:normal;overflow-wrap:anywhere}
+</style>
 </body>
 </html>
